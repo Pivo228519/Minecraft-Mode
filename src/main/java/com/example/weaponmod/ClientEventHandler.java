@@ -21,6 +21,10 @@ public class ClientEventHandler
     public static final KeyBinding KEY_AIM = new KeyBinding("key.weaponmod.aim", Keyboard.KEY_V, "key.categories.weaponmod");
     public static final KeyBinding KEY_INSPECT = new KeyBinding("key.weaponmod.inspect", Keyboard.KEY_I, "key.categories.weaponmod");
     public static final KeyBinding KEY_FIREMODE = new KeyBinding("key.weaponmod.firemode", Keyboard.KEY_F, "key.categories.weaponmod");
+    public static final KeyBinding KEY_DETACH_SCOPE = new KeyBinding("key.weaponmod.detach_scope", Keyboard.KEY_G, "key.categories.weaponmod");
+    public static final KeyBinding KEY_DETACH_GRIP = new KeyBinding("key.weaponmod.detach_grip", Keyboard.KEY_H, "key.categories.weaponmod");
+    public static final KeyBinding KEY_DETACH_STOCK = new KeyBinding("key.weaponmod.detach_stock", Keyboard.KEY_J, "key.categories.weaponmod");
+    public static final KeyBinding KEY_DETACH_MUZZLE = new KeyBinding("key.weaponmod.detach_muzzle", Keyboard.KEY_K, "key.categories.weaponmod");
 
     private static boolean aiming = false;
     private static int autoTicks = 0;
@@ -34,6 +38,10 @@ public class ClientEventHandler
         ClientRegistry.registerKeyBinding(KEY_AIM);
         ClientRegistry.registerKeyBinding(KEY_INSPECT);
         ClientRegistry.registerKeyBinding(KEY_FIREMODE);
+        ClientRegistry.registerKeyBinding(KEY_DETACH_SCOPE);
+        ClientRegistry.registerKeyBinding(KEY_DETACH_GRIP);
+        ClientRegistry.registerKeyBinding(KEY_DETACH_STOCK);
+        ClientRegistry.registerKeyBinding(KEY_DETACH_MUZZLE);
     }
 
     @SubscribeEvent
@@ -61,6 +69,10 @@ public class ClientEventHandler
                 ((GunItem) held.getItem()).cycleFireMode(held);
             }
         }
+        if (KEY_DETACH_SCOPE.isPressed()) PacketHandler.INSTANCE.sendToServer(new MessageDetach("SCOPE"));
+        if (KEY_DETACH_GRIP.isPressed()) PacketHandler.INSTANCE.sendToServer(new MessageDetach("GRIP"));
+        if (KEY_DETACH_STOCK.isPressed()) PacketHandler.INSTANCE.sendToServer(new MessageDetach("STOCK"));
+        if (KEY_DETACH_MUZZLE.isPressed()) PacketHandler.INSTANCE.sendToServer(new MessageDetach("MUZZLE"));
     }
 
     @SubscribeEvent

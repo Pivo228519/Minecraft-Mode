@@ -159,10 +159,40 @@ public class GunItem extends Item
         return null;
     }
 
+    public MagazineItem getMagazineItem()
+    {
+        for (Item it : ModItems.ITEMS)
+        {
+            if (it instanceof MagazineItem && ((MagazineItem) it).getGunName().equals(def.name))
+                return (MagazineItem) it;
+        }
+        return null;
+    }
+
     public void reload(EntityPlayer player, ItemStack stack)
     {
         int cur = getCurrentAmmo(stack);
         if (cur >= getMagazineSize()) return;
+
+        // Prefer magazines
+        MagazineItem mag = getMagazineItem();
+        if (mag != null)
+        {
+            for (int i = 0; i < player.inventory.getSizeInventory(); i++)
+            {
+                ItemStack s = player.inventory.getStackInSlot(i);
+                if (!s.isEmpty() && s.getItem() == mag)
+                {
+                    s.shrink(1);
+                    if (s.isEmpty()) player.inventory.setInventorySlotContents(i, net.minecraft.item.ItemStack.EMPTY);
+                    setCurrentAmmo(stack, Math.min(getMagazineSize(), mag.getCapacity()));
+                    player.world.playSound(null, player.posX, player.posY, player.posZ,
+                            ModSounds.RELOAD, SoundCategory.PLAYERS, 0.7F, 1.5F);
+                    return;
+                }
+            }
+        }
+
         int need = getMagazineSize() - cur;
         int consumed = 0;
         Item ammo = getAmmoItem();

@@ -39,6 +39,12 @@ public class ModItems
     public static final Item SHOTGUN_SHELL = registerItem(new Item(), "shotgun_shell");
     public static final Item SNIPER_BULLET = registerItem(new Item(), "sniper_bullet");
 
+    // Magazines
+    public static final Item PISTOL_MAG = registerItem(new MagazineItem("pistol_mag", "pistol", 12), "pistol_mag");
+    public static final Item RIFLE_MAG = registerItem(new MagazineItem("rifle_mag", "rifle", 30), "rifle_mag");
+    public static final Item SHOTGUN_MAG = registerItem(new MagazineItem("shotgun_mag", "shotgun", 6), "shotgun_mag");
+    public static final Item SNIPER_MAG = registerItem(new MagazineItem("sniper_mag", "sniper", 5), "sniper_mag");
+
     // Attachments
     public static final Item SCOPE_BASIC = registerItem(new AttachmentItem("scope_basic", AttachmentItem.Slot.SCOPE, 1.0F, 0.6F, 4.0F), "scope_basic");
     public static final Item GRIP_VERTICAL = registerItem(new AttachmentItem("grip_vertical", AttachmentItem.Slot.GRIP, 0.7F, 0.85F, 1.0F), "grip_vertical");

@@ -10,7 +10,7 @@ import net.minecraftforge.fml.common.registry.EntityRegistry;
 import net.minecraftforge.fml.relauncher.Side;
 import org.apache.logging.log4j.Logger;
 
-@Mod(modid = WeaponMod.MODID, name = WeaponMod.NAME, version = WeaponMod.VERSION)
+@Mod(modid = WeaponMod.MODID, name = WeaponMod.NAME, version = WeaponMod.VERSION, guiFactory = "com.example.weaponmod.WeaponModGuiFactory")
 public class WeaponMod
 {
     public static final String MODID = "weaponmod";
