@@ -1,0 +1,16 @@
+[
+{
+  "modid": "weaponmod",
+  "name": "Weapon Mod",
+  "description": "Adds new weapons and materials.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "url": "",
+  "updateUrl": "",
+  "authorList": ["WeaponMod"],
+  "credits": "Forge and FML",
+  "logoFile": "",
+  "screenshots": [],
+  "dependencies": []
+}
+]
