@@ -51,6 +51,21 @@ public class ModRecipes
         GameRegistry.addShapedRecipe(new ResourceLocation(WeaponMod.MODID, "muzzle_suppressor"), null, new ItemStack(ModItems.MUZZLE_SUPPRESSOR),
                 "III", " W ", " I ", 'I', Items.IRON_INGOT, 'W', net.minecraft.init.Blocks.WOOL);
 
+        // Shotgun shell: iron + gunpowder -> 4 shells
+        GameRegistry.addShapelessRecipe(
+                new ResourceLocation(WeaponMod.MODID, "shotgun_shell"), null,
+                new ItemStack(ModItems.SHOTGUN_SHELL, 4),
+                net.minecraft.item.crafting.Ingredient.fromItem(Items.IRON_INGOT),
+                net.minecraft.item.crafting.Ingredient.fromItem(Items.GUNPOWDER));
+
+        // Sniper bullet: iron + gunpowder + redstone -> 2 bullets
+        GameRegistry.addShapelessRecipe(
+                new ResourceLocation(WeaponMod.MODID, "sniper_bullet"), null,
+                new ItemStack(ModItems.SNIPER_BULLET, 2),
+                net.minecraft.item.crafting.Ingredient.fromItem(Items.IRON_INGOT),
+                net.minecraft.item.crafting.Ingredient.fromItem(Items.GUNPOWDER),
+                net.minecraft.item.crafting.Ingredient.fromItem(Items.REDSTONE));
+
         // Bullet: iron ingot + gunpowder -> 4 bullets
         GameRegistry.addShapelessRecipe(
                 new ResourceLocation(WeaponMod.MODID, "bullet"), null,

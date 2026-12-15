@@ -35,11 +35,12 @@ public class GunItem extends Item
 
     public GunDefinition getDefinition() { return def; }
 
-    public float getDamage() { return def.damage; }
-    public int getCooldown() { return def.cooldown; }
+    public float getDamage() { return (float) (def.damage * ConfigHandler.damageMultiplier); }
+    public int getCooldown() { return (int) Math.max(1, def.cooldown * ConfigHandler.cooldownMultiplier); }
     public double getRange() { return def.range; }
     public float getBaseKnockback() { return def.knockback; }
     public int getMagazineSize() { return def.magazineSize; }
+    public int getPellets() { return def.pellets; }
 
     public Item getAmmoItem()
     {
@@ -185,12 +186,14 @@ public class GunItem extends Item
         player.getCooldownTracker().setCooldown(this, getCooldown());
 
         float spread = getSpreadMultiplier(stack);
-        float pitch = player.rotationPitch + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
-        float yaw = player.rotationYaw + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
-
-        EntityBullet bullet = new EntityBullet(world, player, getDamage(), getBaseKnockback() * getRecoilMultiplier(stack));
-        bullet.shoot(player, pitch, yaw, 0.0F, 3.0F, 0.0F);
-        world.spawnEntity(bullet);
+        for (int p = 0; p < getPellets(); p++)
+        {
+            float pitch = player.rotationPitch + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
+            float yaw = player.rotationYaw + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
+            EntityBullet bullet = new EntityBullet(world, player, getDamage(), getBaseKnockback() * getRecoilMultiplier(stack));
+            bullet.shoot(player, pitch, yaw, 0.0F, 3.0F, 0.0F);
+            world.spawnEntity(bullet);
+        }
 
         Vec3d start = player.getPositionEyes(1.0F);
         Vec3d dir = player.getLookVec();

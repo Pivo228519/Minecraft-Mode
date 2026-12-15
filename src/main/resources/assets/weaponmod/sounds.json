@@ -10,5 +10,11 @@
       "minecraft:block/piston/extend"
     ],
     "subtitle": "weaponmod.subtitle.reload"
+  },
+  "inspect": {
+    "sounds": [
+      "minecraft:block.lever.click"
+    ],
+    "subtitle": "weaponmod.subtitle.inspect"
   }
 }

@@ -10,4 +10,5 @@ public class GunDefinition
     public float knockback = 0.4F;
     public int magazineSize = 12;
     public String ammo = "weaponmod:bullet";
+    public int pellets = 1;
 }

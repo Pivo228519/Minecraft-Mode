@@ -18,6 +18,7 @@ public class ClientEventHandler
 {
     public static final KeyBinding KEY_RELOAD = new KeyBinding("key.weaponmod.reload", Keyboard.KEY_R, "key.categories.weaponmod");
     public static final KeyBinding KEY_AIM = new KeyBinding("key.weaponmod.aim", Keyboard.KEY_V, "key.categories.weaponmod");
+    public static final KeyBinding KEY_INSPECT = new KeyBinding("key.weaponmod.inspect", Keyboard.KEY_I, "key.categories.weaponmod");
 
     private static boolean aiming = false;
     private static boolean prevAiming = false;
@@ -27,6 +28,7 @@ public class ClientEventHandler
     {
         ClientRegistry.registerKeyBinding(KEY_RELOAD);
         ClientRegistry.registerKeyBinding(KEY_AIM);
+        ClientRegistry.registerKeyBinding(KEY_INSPECT);
     }
 
     @SubscribeEvent
@@ -37,6 +39,14 @@ public class ClientEventHandler
         if (KEY_RELOAD.isPressed())
         {
             PacketHandler.INSTANCE.sendToServer(new MessageReload());
+        }
+        if (KEY_INSPECT.isPressed())
+        {
+            ItemStack held = mc.player.getHeldItemMainhand();
+            if (held.getItem() instanceof GunItem)
+            {
+                mc.player.playSound(ModSounds.INSPECT, 0.7F, 1.0F);
+            }
         }
     }
 

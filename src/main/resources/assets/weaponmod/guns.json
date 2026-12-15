@@ -6,7 +6,7 @@
     "cooldown": 15,
     "range": 64.0,
     "knockback": 0.4,
-    "magazineSize": 6,
+    "magazineSize": 12,
     "ammo": "weaponmod:bullet"
   },
   {
@@ -18,5 +18,26 @@
     "knockback": 0.6,
     "magazineSize": 30,
     "ammo": "weaponmod:bullet"
+  },
+  {
+    "name": "shotgun",
+    "displayName": "Shotgun",
+    "damage": 6.0,
+    "cooldown": 35,
+    "range": 32.0,
+    "knockback": 0.8,
+    "magazineSize": 6,
+    "ammo": "weaponmod:shotgun_shell",
+    "pellets": 8
+  },
+  {
+    "name": "sniper",
+    "displayName": "Sniper",
+    "damage": 25.0,
+    "cooldown": 50,
+    "range": 256.0,
+    "knockback": 1.2,
+    "magazineSize": 5,
+    "ammo": "weaponmod:sniper_bullet"
   }
 ]

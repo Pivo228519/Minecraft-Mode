@@ -36,6 +36,8 @@ public class ModItems
 
     // Firearms
     public static final Item BULLET = registerItem(new Item(), "bullet");
+    public static final Item SHOTGUN_SHELL = registerItem(new Item(), "shotgun_shell");
+    public static final Item SNIPER_BULLET = registerItem(new Item(), "sniper_bullet");
 
     // Attachments
     public static final Item SCOPE_BASIC = registerItem(new AttachmentItem("scope_basic", AttachmentItem.Slot.SCOPE, 1.0F, 0.6F, 4.0F), "scope_basic");
