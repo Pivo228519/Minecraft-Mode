@@ -18,7 +18,6 @@ import org.lwjgl.input.Mouse;
 public class ClientEventHandler
 {
     public static final KeyBinding KEY_RELOAD = new KeyBinding("key.weaponmod.reload", Keyboard.KEY_R, "key.categories.weaponmod");
-    public static final KeyBinding KEY_AIM = new KeyBinding("key.weaponmod.aim", Keyboard.KEY_V, "key.categories.weaponmod");
     public static final KeyBinding KEY_INSPECT = new KeyBinding("key.weaponmod.inspect", Keyboard.KEY_I, "key.categories.weaponmod");
     public static final KeyBinding KEY_FIREMODE = new KeyBinding("key.weaponmod.firemode", Keyboard.KEY_F, "key.categories.weaponmod");
     public static final KeyBinding KEY_DETACH_SCOPE = new KeyBinding("key.weaponmod.detach_scope", Keyboard.KEY_G, "key.categories.weaponmod");
@@ -35,7 +34,6 @@ public class ClientEventHandler
     public static void init()
     {
         ClientRegistry.registerKeyBinding(KEY_RELOAD);
-        ClientRegistry.registerKeyBinding(KEY_AIM);
         ClientRegistry.registerKeyBinding(KEY_INSPECT);
         ClientRegistry.registerKeyBinding(KEY_FIREMODE);
         ClientRegistry.registerKeyBinding(KEY_DETACH_SCOPE);

@@ -233,6 +233,7 @@ public class GunItem extends Item
             {
                 world.playSound(null, player.posX, player.posY, player.posZ,
                         ModSounds.EMPTY_CLICK, SoundCategory.PLAYERS, 0.6F, 1.0F);
+                player.getCooldownTracker().setCooldown(this, 5);
                 return;
             }
             setCurrentAmmo(stack, ammo - 1);
