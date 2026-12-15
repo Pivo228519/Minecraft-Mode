@@ -62,6 +62,9 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2859'
 
 
+    // GeckoLib (animations)
+    compile files('libs/geckolib-forge-1.12.2-3.0.31.jar')
+
     // You may put jars on which you depend on in ./libs or you may define them like so..
     // compile "some.group:artifact:version:classifier"
     // compile "some.group:artifact:version"

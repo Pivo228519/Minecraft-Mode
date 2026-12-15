@@ -210,30 +210,6 @@ public class GunItem extends Item
                 ModSounds.GUNSHOT, SoundCategory.PLAYERS, 0.7F, 1.5F);
     }
 
-    private Entity findTarget(World world, EntityPlayer player, Vec3d start, Vec3d dir, Vec3d end)
-    {
-        RayTraceResult blockHit = world.rayTraceBlocks(start, end, false, true, false);
-        double maxDist = getRange();
-        if (blockHit != null) maxDist = start.distanceTo(blockHit.hitVec);
-
-        Entity closest = null;
-        double closestDist = maxDist;
-        AxisAlignedBB searchBox = player.getEntityBoundingBox().expand(dir.x * getRange(), dir.y * getRange(), dir.z * getRange()).grow(1.0D);
-        List<Entity> entities = world.getEntitiesWithinAABBExcludingEntity(player, searchBox);
-        for (Entity e : entities)
-        {
-            if (!e.canBeCollidedWith()) continue;
-            RayTraceResult hit = e.getEntityBoundingBox().grow(0.3D).calculateIntercept(start, end);
-            if (hit == null) continue;
-            double d = start.distanceTo(hit.hitVec);
-            if (d < closestDist)
-            {
-                closestDist = d;
-                closest = e;
-            }
-        }
-        return closest;
-    }
 
     @Override
     public void onCreated(ItemStack stack, World world, EntityPlayer player)
