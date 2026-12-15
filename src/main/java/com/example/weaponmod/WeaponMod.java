@@ -2,8 +2,10 @@ package com.example.weaponmod;
 
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Mod.EventHandler;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.relauncher.Side;
 import org.apache.logging.log4j.Logger;
 
 @Mod(modid = WeaponMod.MODID, name = WeaponMod.NAME, version = WeaponMod.VERSION)
@@ -21,6 +23,7 @@ public class WeaponMod
         logger = event.getModLog();
         GunRegistry.load();
         PacketHandler.init();
+        if (FMLCommonHandler.instance().getSide() == Side.CLIENT) ClientEventHandler.init();
     }
 
     @EventHandler

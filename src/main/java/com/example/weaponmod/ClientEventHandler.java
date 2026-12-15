@@ -30,12 +30,6 @@ public class ClientEventHandler
     }
 
     @SubscribeEvent
-    public static void onInit(net.minecraftforge.fml.common.event.FMLInitializationEvent event)
-    {
-        init();
-    }
-
-    @SubscribeEvent
     public static void onKey(InputEvent.KeyInputEvent event)
     {
         Minecraft mc = Minecraft.getMinecraft();
