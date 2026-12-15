@@ -11,4 +11,7 @@ public class GunDefinition
     public int magazineSize = 12;
     public String ammo = "weaponmod:bullet";
     public int pellets = 1;
+    public String fireMode = "single";
+    public boolean autoFire = false;
+    public float armorPenetration = 0.5F;
 }

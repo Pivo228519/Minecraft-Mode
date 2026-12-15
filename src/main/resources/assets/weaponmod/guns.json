@@ -17,7 +17,9 @@
     "range": 128.0,
     "knockback": 0.6,
     "magazineSize": 30,
-    "ammo": "weaponmod:bullet"
+    "ammo": "weaponmod:bullet",
+    "fireMode": "auto",
+    "autoFire": true
   },
   {
     "name": "shotgun",

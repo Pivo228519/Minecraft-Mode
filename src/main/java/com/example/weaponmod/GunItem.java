@@ -30,7 +30,7 @@ public class GunItem extends Item
         setUnlocalizedName(WeaponMod.MODID + "." + def.name);
         setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
         setMaxStackSize(1);
-        setMaxDamage(0);
+        setMaxDamage(500);
     }
 
     public GunDefinition getDefinition() { return def; }
@@ -41,6 +41,25 @@ public class GunItem extends Item
     public float getBaseKnockback() { return def.knockback; }
     public int getMagazineSize() { return def.magazineSize; }
     public int getPellets() { return def.pellets; }
+    public float getArmorPenetration() { return def.armorPenetration; }
+    public String getFireMode() { return def.fireMode; }
+    public boolean isAuto() { return def.autoFire; }
+
+    public String getCurrentFireMode(ItemStack stack)
+    {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null || !tag.hasKey("fireMode")) return def.fireMode;
+        return tag.getString("fireMode");
+    }
+
+    public void cycleFireMode(ItemStack stack)
+    {
+        if (!def.autoFire) return;
+        String cur = getCurrentFireMode(stack);
+        String next = cur.equals("auto") ? "single" : "auto";
+        if (stack.getTagCompound() == null) stack.setTagCompound(new NBTTagCompound());
+        stack.getTagCompound().setString("fireMode", next);
+    }
 
     public Item getAmmoItem()
     {
@@ -183,7 +202,7 @@ public class GunItem extends Item
             if (ammo <= 0)
             {
                 world.playSound(null, player.posX, player.posY, player.posZ,
-                        net.minecraft.init.SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.PLAYERS, 0.6F, 1.0F);
+                        ModSounds.EMPTY_CLICK, SoundCategory.PLAYERS, 0.6F, 1.0F);
                 return;
             }
             setCurrentAmmo(stack, ammo - 1);
@@ -196,7 +215,7 @@ public class GunItem extends Item
         {
             float pitch = player.rotationPitch + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
             float yaw = player.rotationYaw + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
-            EntityBullet bullet = new EntityBullet(world, player, getDamage(), getBaseKnockback() * getRecoilMultiplier(stack));
+            EntityBullet bullet = new EntityBullet(world, player, getDamage(), getBaseKnockback() * getRecoilMultiplier(stack), getArmorPenetration());
             bullet.shoot(player, pitch, yaw, 0.0F, 3.0F, 0.0F);
             world.spawnEntity(bullet);
         }
@@ -206,8 +225,16 @@ public class GunItem extends Item
         world.spawnParticle(EnumParticleTypes.SMOKE_LARGE,
                 start.x + dir.x * 0.5, start.y + dir.y * 0.5, start.z + dir.z * 0.5,
                 dir.x * 0.3, dir.y * 0.3, dir.z * 0.3);
+        for (int i = 0; i < 4; i++)
+            world.spawnParticle(EnumParticleTypes.FLAME,
+                    start.x + dir.x * 0.3 + (world.rand.nextFloat() - 0.5F) * 0.1,
+                    start.y + dir.y * 0.3 + (world.rand.nextFloat() - 0.5F) * 0.1,
+                    start.z + dir.z * 0.3 + (world.rand.nextFloat() - 0.5F) * 0.1,
+                    dir.x * 0.1, dir.y * 0.1, dir.z * 0.1);
         world.playSound(null, player.posX, player.posY, player.posZ,
                 ModSounds.GUNSHOT, SoundCategory.PLAYERS, 0.7F, 1.5F);
+        if (!player.capabilities.isCreativeMode)
+            stack.damageItem(1, player);
     }
 
 

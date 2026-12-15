@@ -12,6 +12,7 @@ import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 @Mod.EventBusSubscriber(modid = WeaponMod.MODID, value = Side.CLIENT)
 public class ClientEventHandler
@@ -19,8 +20,11 @@ public class ClientEventHandler
     public static final KeyBinding KEY_RELOAD = new KeyBinding("key.weaponmod.reload", Keyboard.KEY_R, "key.categories.weaponmod");
     public static final KeyBinding KEY_AIM = new KeyBinding("key.weaponmod.aim", Keyboard.KEY_V, "key.categories.weaponmod");
     public static final KeyBinding KEY_INSPECT = new KeyBinding("key.weaponmod.inspect", Keyboard.KEY_I, "key.categories.weaponmod");
+    public static final KeyBinding KEY_FIREMODE = new KeyBinding("key.weaponmod.firemode", Keyboard.KEY_F, "key.categories.weaponmod");
 
     private static boolean aiming = false;
+    private static int autoTicks = 0;
+    private static int lastAutoShot = 0;
     private static boolean prevAiming = false;
     private static float baseFov = 70.0F;
 
@@ -29,6 +33,7 @@ public class ClientEventHandler
         ClientRegistry.registerKeyBinding(KEY_RELOAD);
         ClientRegistry.registerKeyBinding(KEY_AIM);
         ClientRegistry.registerKeyBinding(KEY_INSPECT);
+        ClientRegistry.registerKeyBinding(KEY_FIREMODE);
     }
 
     @SubscribeEvent
@@ -48,18 +53,40 @@ public class ClientEventHandler
                 mc.player.playSound(ModSounds.INSPECT, 0.7F, 1.0F);
             }
         }
+        if (KEY_FIREMODE.isPressed())
+        {
+            ItemStack held = mc.player.getHeldItemMainhand();
+            if (held.getItem() instanceof GunItem)
+            {
+                ((GunItem) held.getItem()).cycleFireMode(held);
+            }
+        }
     }
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event)
     {
         if (event.phase != TickEvent.Phase.END) return;
+        autoTicks++;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.player == null) return;
         ItemStack held = mc.player.getHeldItemMainhand();
         boolean gunHeld = held.getItem() instanceof GunItem;
         // ADS while right mouse button held
         aiming = gunHeld && mc.gameSettings.keyBindUseItem.isKeyDown();
+        // auto fire
+        if (gunHeld)
+        {
+            GunItem gun = (GunItem) held.getItem();
+            if ("auto".equals(gun.getCurrentFireMode(held)) && Mouse.isButtonDown(0))
+            {
+                if (autoTicks - lastAutoShot >= gun.getCooldown())
+                {
+                    PacketHandler.INSTANCE.sendToServer(new MessageShoot());
+                    lastAutoShot = autoTicks;
+                }
+            }
+        }
         if (aiming && !prevAiming) baseFov = mc.gameSettings.fovSetting;
         prevAiming = aiming;
         if (held.getItem() instanceof GunItem && aiming)

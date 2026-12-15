@@ -16,5 +16,11 @@
       "minecraft:block.lever.click"
     ],
     "subtitle": "weaponmod.subtitle.inspect"
+  },
+  "empty_click": {
+    "sounds": [
+      "minecraft:block.dispenser.fail"
+    ],
+    "subtitle": "weaponmod.subtitle.empty_click"
   }
 }
