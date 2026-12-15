@@ -19,7 +19,6 @@ public class AttachmentItem extends Item
         this.recoilMultiplier = recoilMultiplier;
         this.spreadMultiplier = spreadMultiplier;
         this.zoom = zoom;
-        setRegistryName(WeaponMod.MODID, name);
         setUnlocalizedName(WeaponMod.MODID + "." + name);
         setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
         setMaxStackSize(1);
