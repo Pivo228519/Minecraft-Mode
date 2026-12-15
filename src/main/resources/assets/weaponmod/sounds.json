@@ -1,7 +1,7 @@
 {
   "gunshot": {
     "sounds": [
-      "minecraft:entity/generic/explode"
+      "weaponmod:gunshot"
     ],
     "subtitle": "weaponmod.subtitle.gunshot"
   },

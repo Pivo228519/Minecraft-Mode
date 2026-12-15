@@ -26,10 +26,12 @@ public class MessageShoot implements IMessage
             EntityPlayerMP player = ctx.getServerHandler().player;
             player.getServerWorld().addScheduledTask(() -> {
                 ItemStack stack = player.getHeldItem(EnumHand.MAIN_HAND);
-                if (stack.getItem() instanceof GunItem)
-                {
-                    ((GunItem) stack.getItem()).shoot(player, stack);
-                }
+                if (!(stack.getItem() instanceof GunItem)) return;
+                GunItem gun = (GunItem) stack.getItem();
+                // server-side validation
+                if (player.getCooldownTracker().hasCooldown(gun)) return;
+                if (!player.capabilities.isCreativeMode && GunItem.getCurrentAmmo(stack) <= 0) return;
+                gun.shoot(player, stack);
             });
             return null;
         }
