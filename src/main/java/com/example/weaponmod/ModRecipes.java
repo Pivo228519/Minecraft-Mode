@@ -58,6 +58,13 @@ public class ModRecipes
                 net.minecraft.item.crafting.Ingredient.fromItem(Items.IRON_INGOT),
                 net.minecraft.item.crafting.Ingredient.fromItem(Items.GUNPOWDER));
 
+        // Ammo crate (storage)
+        GameRegistry.addShapedRecipe(
+                new ResourceLocation(WeaponMod.MODID, "ammo_crate"), null,
+                new ItemStack(ModBlocks.AMMO_CRATE),
+                "III", "I I", "III",
+                'I', Items.IRON_INGOT);
+
         // Gun bench
         GameRegistry.addShapedRecipe(
                 new ResourceLocation(WeaponMod.MODID, "gun_bench"), null,

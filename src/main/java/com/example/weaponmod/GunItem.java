@@ -185,24 +185,15 @@ public class GunItem extends Item
         player.getCooldownTracker().setCooldown(this, getCooldown());
 
         float spread = getSpreadMultiplier(stack);
+        float pitch = player.rotationPitch + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
+        float yaw = player.rotationYaw + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
+
+        EntityBullet bullet = new EntityBullet(world, player, getDamage());
+        bullet.shoot(player, pitch, yaw, 0.0F, 3.0F, 0.0F);
+        world.spawnEntity(bullet);
+
         Vec3d start = player.getPositionEyes(1.0F);
-        Vec3d look = player.getLookVec();
-        double rx = (world.rand.nextDouble() - 0.5) * 0.02 * spread;
-        double ry = (world.rand.nextDouble() - 0.5) * 0.02 * spread;
-        double rz = (world.rand.nextDouble() - 0.5) * 0.02 * spread;
-        Vec3d dir = look.add(new Vec3d(rx, ry, rz)).normalize();
-        Vec3d end = start.add(dir.scale(getRange()));
-
-        Entity target = findTarget(world, player, start, dir, end);
-
-        if (target != null)
-        {
-            target.attackEntityFrom(DamageSource.causePlayerDamage(player), getDamage());
-            float kb = getBaseKnockback() * getRecoilMultiplier(stack);
-            target.addVelocity(dir.x * kb, 0.1D, dir.z * kb);
-            target.velocityChanged = true;
-        }
-
+        Vec3d dir = player.getLookVec();
         world.spawnParticle(EnumParticleTypes.SMOKE_LARGE,
                 start.x + dir.x * 0.5, start.y + dir.y * 0.5, start.z + dir.z * 0.5,
                 dir.x * 0.3, dir.y * 0.3, dir.z * 0.3);
