@@ -3,6 +3,7 @@ package com.example.weaponmod;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemSword;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.ModelRegistryEvent;
@@ -14,7 +15,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = WeaponMod.MODID)
 public class ModItems
@@ -26,14 +29,13 @@ public class ModItems
     public static final Item.ToolMaterial EMERALD = EnumHelper.addToolMaterial("EMERALD", 2, 400, 8.0F, 3.5F, 14);
 
     public static final List<Item> ITEMS = new ArrayList<>();
+    public static final Map<String, Item> GUN_ITEMS = new HashMap<>();
 
     // Ingots / gems
     public static final Item STEEL_INGOT = registerItem(new Item(), "steel_ingot");
 
     // Firearms
     public static final Item BULLET = registerItem(new Item(), "bullet");
-    public static final Item PISTOL = registerItem(new GunItem("pistol", 8.0F, 15, 64.0D, 0.4F, 12, ModItems.BULLET), "pistol");
-    public static final Item RIFLE = registerItem(new GunItem("rifle", 12.0F, 25, 128.0D, 0.6F, 30, ModItems.BULLET), "rifle");
 
     // Attachments
     public static final Item SCOPE_BASIC = registerItem(new AttachmentItem("scope_basic", AttachmentItem.Slot.SCOPE, 1.0F, 0.6F, 4.0F), "scope_basic");
@@ -64,6 +66,22 @@ public class ModItems
         for (Item item : ITEMS)
         {
             event.getRegistry().register(item);
+        }
+        // dynamic guns from JSON packs
+        for (GunDefinition def : GunRegistry.GUNS)
+        {
+            GunItem gun = new GunItem(def);
+            event.getRegistry().register(gun);
+            GUN_ITEMS.put(def.name, gun);
+            ITEMS.add(gun);
+        }
+        // block items
+        for (net.minecraft.block.Block b : ModBlocks.BLOCKS)
+        {
+            ItemBlock ib = new ItemBlock(b);
+            ib.setRegistryName(b.getRegistryName());
+            event.getRegistry().register(ib);
+            ITEMS.add(ib);
         }
     }
 

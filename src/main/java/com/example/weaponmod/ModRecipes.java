@@ -1,6 +1,7 @@
 package com.example.weaponmod;
 
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraft.util.ResourceLocation;
@@ -57,23 +58,40 @@ public class ModRecipes
                 net.minecraft.item.crafting.Ingredient.fromItem(Items.IRON_INGOT),
                 net.minecraft.item.crafting.Ingredient.fromItem(Items.GUNPOWDER));
 
-        // Pistol
+        // Gun bench
         GameRegistry.addShapedRecipe(
-                new ResourceLocation(WeaponMod.MODID, "pistol"), null,
-                new ItemStack(ModItems.PISTOL),
-                "II ", "IRX", " I ",
-                'I', Items.IRON_INGOT,
-                'R', Items.REDSTONE,
-                'X', Items.STICK);
+                new ResourceLocation(WeaponMod.MODID, "gun_bench"), null,
+                new ItemStack(ModBlocks.GUN_BENCH),
+                "PPP", "I I", "I I",
+                'P', net.minecraft.init.Blocks.PLANKS,
+                'I', Items.IRON_INGOT);
 
-        // Rifle
-        GameRegistry.addShapedRecipe(
-                new ResourceLocation(WeaponMod.MODID, "rifle"), null,
-                new ItemStack(ModItems.RIFLE),
-                "III", "IRX", " I ",
-                'I', Items.IRON_INGOT,
-                'R', Items.REDSTONE,
-                'X', Items.STICK);
+        // Dynamic gun recipes from JSON packs
+        for (GunDefinition def : GunRegistry.GUNS)
+        {
+            Item gunItem = ModItems.GUN_ITEMS.get(def.name);
+            if (gunItem == null) continue;
+            if (def.name.equals("rifle"))
+            {
+                GameRegistry.addShapedRecipe(
+                        new ResourceLocation(WeaponMod.MODID, def.name), null,
+                        new ItemStack(gunItem),
+                        "III", "IRX", " I ",
+                        'I', Items.IRON_INGOT,
+                        'R', Items.REDSTONE,
+                        'X', Items.STICK);
+            }
+            else
+            {
+                GameRegistry.addShapedRecipe(
+                        new ResourceLocation(WeaponMod.MODID, def.name), null,
+                        new ItemStack(gunItem),
+                        "II ", "IRX", " I ",
+                        'I', Items.IRON_INGOT,
+                        'R', Items.REDSTONE,
+                        'X', Items.STICK);
+            }
+        }
     }
 
     private static void addSwordRecipe(String name, net.minecraft.item.Item material, net.minecraft.item.Item output)

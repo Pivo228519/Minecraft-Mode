@@ -12,5 +12,6 @@ public class PacketHandler
     {
         int id = 0;
         INSTANCE.registerMessage(MessageReload.Handler.class, MessageReload.class, id++, Side.SERVER);
+        INSTANCE.registerMessage(MessageShoot.Handler.class, MessageShoot.class, id++, Side.SERVER);
     }
 }

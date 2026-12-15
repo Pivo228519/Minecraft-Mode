@@ -20,6 +20,7 @@ public class ClientEventHandler
     public static final KeyBinding KEY_AIM = new KeyBinding("key.weaponmod.aim", Keyboard.KEY_V, "key.categories.weaponmod");
 
     private static boolean aiming = false;
+    private static boolean prevAiming = false;
     private static float baseFov = 70.0F;
 
     public static void init()
@@ -43,11 +44,6 @@ public class ClientEventHandler
         {
             PacketHandler.INSTANCE.sendToServer(new MessageReload());
         }
-        if (KEY_AIM.isPressed())
-        {
-            aiming = !aiming;
-            baseFov = mc.gameSettings.fovSetting;
-        }
     }
 
     @SubscribeEvent
@@ -57,17 +53,23 @@ public class ClientEventHandler
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.player == null) return;
         ItemStack held = mc.player.getHeldItemMainhand();
+        boolean gunHeld = held.getItem() instanceof GunItem;
+        // ADS while right mouse button held
+        aiming = gunHeld && mc.gameSettings.keyBindUseItem.isKeyDown();
+        if (aiming && !prevAiming) baseFov = mc.gameSettings.fovSetting;
+        prevAiming = aiming;
         if (held.getItem() instanceof GunItem && aiming)
         {
             GunItem gun = (GunItem) held.getItem();
             float zoom = gun.getZoom(held);
+            if (baseFov == 0) baseFov = mc.gameSettings.fovSetting;
             float target = baseFov / Math.max(1.0F, zoom);
             mc.gameSettings.fovSetting += (target - mc.gameSettings.fovSetting) * 0.3F;
         }
         else
         {
+            if (baseFov == 0) baseFov = mc.gameSettings.fovSetting;
             mc.gameSettings.fovSetting += (baseFov - mc.gameSettings.fovSetting) * 0.3F;
-            if (!held.getItem().equals(held.getItem())) aiming = false;
         }
     }
 
