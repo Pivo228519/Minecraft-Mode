@@ -29,7 +29,13 @@ public class WeaponMod
         GunRegistry.load();
         PacketHandler.init();
         EntityRegistry.registerModEntity(new net.minecraft.util.ResourceLocation(WeaponMod.MODID, "bullet"), EntityBullet.class, "weaponmod_bullet", 0, instance, 64, 10, true);
-        if (FMLCommonHandler.instance().getSide() == Side.CLIENT) ClientEventHandler.init();
+        if (FMLCommonHandler.instance().getSide() == Side.CLIENT)
+        {
+            ClientEventHandler.init();
+            net.minecraftforge.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(EntityBullet.class,
+                    (net.minecraft.client.renderer.entity.RenderManager rm) ->
+                            new net.minecraft.client.renderer.entity.RenderSnowball<>(rm, ModItems.BULLET, net.minecraft.client.Minecraft.getMinecraft().getRenderItem()));
+        }
     }
 
     @EventHandler

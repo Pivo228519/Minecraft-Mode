@@ -155,7 +155,7 @@ public class GunItem extends Item
         {
             setCurrentAmmo(stack, cur + consumed);
             player.world.playSound(null, player.posX, player.posY, player.posZ,
-                    net.minecraft.init.SoundEvents.BLOCK_PISTON_EXTEND, SoundCategory.PLAYERS, 0.7F, 1.5F);
+                    ModSounds.RELOAD, SoundCategory.PLAYERS, 0.7F, 1.5F);
         }
         else
         {
@@ -188,7 +188,7 @@ public class GunItem extends Item
         float pitch = player.rotationPitch + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
         float yaw = player.rotationYaw + (world.rand.nextFloat() - 0.5F) * spread * 2.0F;
 
-        EntityBullet bullet = new EntityBullet(world, player, getDamage());
+        EntityBullet bullet = new EntityBullet(world, player, getDamage(), getBaseKnockback() * getRecoilMultiplier(stack));
         bullet.shoot(player, pitch, yaw, 0.0F, 3.0F, 0.0F);
         world.spawnEntity(bullet);
 
@@ -198,7 +198,7 @@ public class GunItem extends Item
                 start.x + dir.x * 0.5, start.y + dir.y * 0.5, start.z + dir.z * 0.5,
                 dir.x * 0.3, dir.y * 0.3, dir.z * 0.3);
         world.playSound(null, player.posX, player.posY, player.posZ,
-                net.minecraft.init.SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.PLAYERS, 0.7F, 2.0F);
+                ModSounds.GUNSHOT, SoundCategory.PLAYERS, 0.7F, 1.5F);
     }
 
     private Entity findTarget(World world, EntityPlayer player, Vec3d start, Vec3d dir, Vec3d end)

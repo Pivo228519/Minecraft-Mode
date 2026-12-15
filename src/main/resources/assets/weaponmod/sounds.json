@@ -1,0 +1,14 @@
+{
+  "gunshot": {
+    "sounds": [
+      "minecraft:entity/generic/explode"
+    ],
+    "subtitle": "weaponmod.subtitle.gunshot"
+  },
+  "reload": {
+    "sounds": [
+      "minecraft:block/piston/extend"
+    ],
+    "subtitle": "weaponmod.subtitle.reload"
+  }
+}
