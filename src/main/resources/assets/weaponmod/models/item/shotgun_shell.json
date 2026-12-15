@@ -1,4 +1,4 @@
 {
   "parent": "item/generated",
-  "textures": { "layer0": "weaponmod:items/bullet" }
+  "textures": { "layer0": "weaponmod:items/shotgun_shell" }
 }
