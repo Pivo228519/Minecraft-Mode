@@ -1,0 +1,81 @@
+package com.example.weaponmod;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.client.settings.KeyConflictContext;
+import net.minecraftforge.fml.client.registry.ClientRegistry;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import org.lwjgl.input.Keyboard;
+
+@Mod.EventBusSubscriber(modid = WeaponMod.MODID, value = Side.CLIENT)
+public class ClientEventHandler
+{
+    public static final KeyBinding KEY_RELOAD = new KeyBinding("key.weaponmod.reload", Keyboard.KEY_R, "key.categories.weaponmod");
+    public static final KeyBinding KEY_AIM = new KeyBinding("key.weaponmod.aim", Keyboard.KEY_V, "key.categories.weaponmod");
+
+    private static boolean aiming = false;
+    private static float baseFov = 70.0F;
+
+    public static void init()
+    {
+        ClientRegistry.registerKeyBinding(KEY_RELOAD);
+        ClientRegistry.registerKeyBinding(KEY_AIM);
+    }
+
+    @SubscribeEvent
+    public static void onInit(net.minecraftforge.fml.common.event.FMLInitializationEvent event)
+    {
+        init();
+    }
+
+    @SubscribeEvent
+    public static void onKey(InputEvent.KeyInputEvent event)
+    {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null) return;
+        if (KEY_RELOAD.isPressed())
+        {
+            PacketHandler.INSTANCE.sendToServer(new MessageReload());
+        }
+        if (KEY_AIM.isPressed())
+        {
+            aiming = !aiming;
+            baseFov = mc.gameSettings.fovSetting;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event)
+    {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null) return;
+        ItemStack held = mc.player.getHeldItemMainhand();
+        if (held.getItem() instanceof GunItem && aiming)
+        {
+            GunItem gun = (GunItem) held.getItem();
+            float zoom = gun.getZoom(held);
+            float target = baseFov / Math.max(1.0F, zoom);
+            mc.gameSettings.fovSetting += (target - mc.gameSettings.fovSetting) * 0.3F;
+        }
+        else
+        {
+            mc.gameSettings.fovSetting += (baseFov - mc.gameSettings.fovSetting) * 0.3F;
+            if (!held.getItem().equals(held.getItem())) aiming = false;
+        }
+    }
+
+    // recoil applied externally
+    public static void applyRecoil(Minecraft mc, GunItem gun, ItemStack stack)
+    {
+        float m = gun.getRecoilMultiplier(stack);
+        mc.player.rotationPitch -= (2.0F + mc.player.getRNG().nextFloat() * 2.0F) * m;
+        mc.player.rotationYaw += (mc.player.getRNG().nextFloat() - 0.5F) * 2.0F * m;
+    }
+}

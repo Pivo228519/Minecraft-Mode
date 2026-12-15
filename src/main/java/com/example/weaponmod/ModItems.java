@@ -32,8 +32,14 @@ public class ModItems
 
     // Firearms
     public static final Item BULLET = registerItem(new Item(), "bullet");
-    public static final Item PISTOL = registerItem(new GunItem("pistol", 8.0F, 15, 64.0D, 0.4F), "pistol");
-    public static final Item RIFLE = registerItem(new GunItem("rifle", 12.0F, 25, 128.0D, 0.6F), "rifle");
+    public static final Item PISTOL = registerItem(new GunItem("pistol", 8.0F, 15, 64.0D, 0.4F, 12, ModItems.BULLET), "pistol");
+    public static final Item RIFLE = registerItem(new GunItem("rifle", 12.0F, 25, 128.0D, 0.6F, 30, ModItems.BULLET), "rifle");
+
+    // Attachments
+    public static final Item SCOPE_BASIC = registerItem(new AttachmentItem("scope_basic", AttachmentItem.Slot.SCOPE, 1.0F, 0.6F, 4.0F), "scope_basic");
+    public static final Item GRIP_VERTICAL = registerItem(new AttachmentItem("grip_vertical", AttachmentItem.Slot.GRIP, 0.7F, 0.85F, 1.0F), "grip_vertical");
+    public static final Item STOCK_LIGHT = registerItem(new AttachmentItem("stock_light", AttachmentItem.Slot.STOCK, 0.8F, 0.9F, 1.0F), "stock_light");
+    public static final Item MUZZLE_SUPPRESSOR = registerItem(new AttachmentItem("muzzle_suppressor", AttachmentItem.Slot.MUZZLE, 0.9F, 0.95F, 1.0F), "muzzle_suppressor");
     public static final Item OBSIDIAN_SHARD = registerItem(new Item(), "obsidian_shard");
     public static final Item RUBY_GEM = registerItem(new Item(), "ruby");
 

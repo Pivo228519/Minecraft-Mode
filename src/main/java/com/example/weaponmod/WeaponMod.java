@@ -19,6 +19,7 @@ public class WeaponMod
     public void preInit(FMLPreInitializationEvent event)
     {
         logger = event.getModLog();
+        PacketHandler.init();
     }
 
     @EventHandler

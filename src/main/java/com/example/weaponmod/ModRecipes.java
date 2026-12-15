@@ -40,6 +40,16 @@ public class ModRecipes
         addSwordRecipe("ruby_sword", ModItems.RUBY_GEM, ModItems.RUBY_SWORD);
         addSwordRecipe("emerald_sword", Items.EMERALD, ModItems.EMERALD_SWORD);
 
+        // Attachments
+        GameRegistry.addShapedRecipe(new ResourceLocation(WeaponMod.MODID, "scope_basic"), null, new ItemStack(ModItems.SCOPE_BASIC),
+                "III", " G ", " I ", 'I', Items.IRON_INGOT, 'G', net.minecraft.init.Blocks.GLASS_PANE);
+        GameRegistry.addShapedRecipe(new ResourceLocation(WeaponMod.MODID, "grip_vertical"), null, new ItemStack(ModItems.GRIP_VERTICAL),
+                " I ", " I ", " W ", 'I', Items.IRON_INGOT, 'W', net.minecraft.init.Blocks.WOODEN_BUTTON);
+        GameRegistry.addShapedRecipe(new ResourceLocation(WeaponMod.MODID, "stock_light"), null, new ItemStack(ModItems.STOCK_LIGHT),
+                "WW ", " I ", "   ", 'W', net.minecraft.init.Blocks.PLANKS, 'I', Items.IRON_INGOT);
+        GameRegistry.addShapedRecipe(new ResourceLocation(WeaponMod.MODID, "muzzle_suppressor"), null, new ItemStack(ModItems.MUZZLE_SUPPRESSOR),
+                "III", " W ", " I ", 'I', Items.IRON_INGOT, 'W', net.minecraft.init.Blocks.WOOL);
+
         // Bullet: iron ingot + gunpowder -> 4 bullets
         GameRegistry.addShapelessRecipe(
                 new ResourceLocation(WeaponMod.MODID, "bullet"), null,
