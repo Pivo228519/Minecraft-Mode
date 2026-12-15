@@ -1,0 +1,14 @@
+{
+  "display": {
+    "icon": { "item": "weaponmod:pistol" },
+    "title": "Gunsmith",
+    "description": "Craft your first gun"
+  },
+  "parent": "weaponmod:root",
+  "criteria": {
+    "gun": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "item": "weaponmod:pistol" } ] }
+    }
+  }
+}

@@ -52,7 +52,13 @@ public class GunItem extends Item
     public static int getCurrentAmmo(ItemStack stack)
     {
         NBTTagCompound tag = stack.getTagCompound();
-        return tag == null ? 0 : tag.getInteger("ammo");
+        if (tag == null || !tag.hasKey("ammo"))
+        {
+            if (stack.getItem() instanceof GunItem)
+                return ((GunItem) stack.getItem()).getMagazineSize();
+            return 0;
+        }
+        return tag.getInteger("ammo");
     }
 
     public static void setCurrentAmmo(ItemStack stack, int v)
@@ -227,6 +233,12 @@ public class GunItem extends Item
             }
         }
         return closest;
+    }
+
+    @Override
+    public void onCreated(ItemStack stack, World world, EntityPlayer player)
+    {
+        setCurrentAmmo(stack, getMagazineSize());
     }
 
     // keep right-click for attach (server-side) and ADS happens client-side
