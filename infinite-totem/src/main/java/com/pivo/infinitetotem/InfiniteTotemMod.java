@@ -18,7 +18,7 @@ public class InfiniteTotemMod
 {
     public static final String MODID = "infinitetotem";
     public static final String NAME = "Infinite Totem";
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "1.1.0";
 
     private static Logger logger;
 
