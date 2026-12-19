@@ -1,0 +1,17 @@
+[
+  {
+    "modid": "infinitetotem",
+    "name": "Infinite Totem",
+    "description": "The Totem of Undying saves you from death as usual, but it is never consumed.",
+    "version": "1.0.0",
+    "mcversion": "1.12.2",
+    "url": "https://github.com/Pivo228519/Minecraft-Mode",
+    "authorList": [
+      "Pivo228519"
+    ],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]

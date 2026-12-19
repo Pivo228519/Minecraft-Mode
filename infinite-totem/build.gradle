@@ -1,0 +1,52 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.+'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+
+version = '1.0.0'
+group = 'com.pivo.infinitetotem'
+archivesBaseName = 'infinite-totem'
+
+sourceCompatibility = targetCompatibility = compileJava.sourceCompatibility = compileJava.targetCompatibility = '1.8'
+
+minecraft {
+    // Stable MCP mappings for Minecraft 1.12.2.
+    mappings channel: 'stable', version: '39-1.12'
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+        }
+
+        server {
+            property 'forge.logging.console.level', 'debug'
+        }
+    }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2859'
+}
+
+jar {
+    manifest {
+        attributes([
+            "Specification-Title"     : "Infinite Totem",
+            "Specification-Vendor"    : "Pivo228519",
+            "Specification-Version"   : "1",
+            "Implementation-Title"    : project.archivesBaseName,
+            "Implementation-Version"  : project.version,
+            "Implementation-Vendor"   : "Pivo228519"
+        ])
+    }
+}
+
+jar.finalizedBy('reobfJar')
