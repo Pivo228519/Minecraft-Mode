@@ -1,12 +1,25 @@
 // ============================================================================
-//  NATURAL DISASTERS — главный скрипт (Bedrock Script API, @minecraft/server 1.17.0)
+//  NATURAL DISASTERS 1.1 — главный скрипт (Bedrock Script API)
 // ----------------------------------------------------------------------------
-//  Раз в несколько игровых дней запускает случайное бедствие:
-//  торнадо, циклон, сильную грозу, метеоритный дождь или землетрясение.
-//  Все настройки — в файле config.js рядом с этим файлом.
+//  Модули: @minecraft/server 1.17.0 и @minecraft/server-ui 1.3.0 (стабильные,
+//  без экспериментов и Beta APIs).
+//
+//  Что делает:
+//  • при входе игрока пишет в чат и на экран, что аддон загружен и работает;
+//  • выдаёт игроку предмет «Пульт бедствий» (nd:disaster_remote);
+//  • по нажатию на пульт открывает меню: ручной запуск любого бедствия,
+//    включение/выключение аддона и бедствий, статус, сброс настроек;
+//  • настройки из меню сохраняются в мире (dynamic properties) и действуют
+//    сразу, без правки config.js;
+//  • если меню не открылось, всё то же доступно командами /scriptevent nd ...
+//  • раз в несколько игровых дней запускает случайное бедствие (торнадо,
+//    циклон, сильную грозу, метеоритный дождь или землетрясение).
+//
+//  Все числа и параметры силы — в файле config.js рядом с этим файлом.
 // ============================================================================
 
-import { world, system, WeatherType, EntityDamageCause } from "@minecraft/server";
+import { world, system, WeatherType, EntityDamageCause, ItemStack } from "@minecraft/server";
+import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import * as C from "./config.js";
 
 const TAU = Math.PI * 2;
@@ -40,6 +53,19 @@ function msg(text) {
   }
 }
 
+// Ответ игроку (или всем, если игрока нет).
+function reply(player, text) {
+  if (player) {
+    try {
+      player.sendMessage(C.CHAT_PREFIX + text);
+      return;
+    } catch (e) {
+      // игрок уже вышел — пишем в общий чат
+    }
+  }
+  msg(text);
+}
+
 function overworld() {
   return world.getDimension(OVERWORLD);
 }
@@ -49,6 +75,14 @@ function overworldPlayers() {
     return world.getAllPlayers().filter((p) => p.dimension.id === OVERWORLD);
   } catch (e) {
     return [];
+  }
+}
+
+function isValidPlayer(player) {
+  try {
+    return !!player && player.isValid();
+  } catch (e) {
+    return false;
   }
 }
 
@@ -142,6 +176,17 @@ function pushEntity(entity, dx, dz, up) {
   } catch (e) {
     // сущность уже исчезла или её нельзя толкнуть
   }
+}
+
+// Пауза в тиках для async-меню (возврат к следующей попытке показа формы).
+function sleepTicks(ticks) {
+  return new Promise((resolve) => {
+    try {
+      system.runTimeout(() => resolve(), ticks);
+    } catch (e) {
+      resolve();
+    }
+  });
 }
 
 // ============================================================================
@@ -278,6 +323,65 @@ function isQuakeBreakable(id) {
 }
 
 // ============================================================================
+//  Настройки, изменяемые в игре (dynamic properties мира)
+// ============================================================================
+
+const SETTING_KEYS = {
+  enabled: "nd:set:enabled",
+  tornado: "nd:set:tornado",
+  cyclone: "nd:set:cyclone",
+  thunderstorm: "nd:set:thunderstorm",
+  meteor: "nd:set:meteor",
+  earthquake: "nd:set:earthquake",
+};
+
+const SETTING_DEFAULTS = {
+  enabled: C.MOD_ENABLED,
+  tornado: C.TORNADO_ENABLED,
+  cyclone: C.CYCLONE_ENABLED,
+  thunderstorm: C.THUNDERSTORM_ENABLED,
+  meteor: C.METEOR_ENABLED,
+  earthquake: C.EARTHQUAKE_ENABLED,
+};
+
+function readSetting(key) {
+  try {
+    const value = world.getDynamicProperty(SETTING_KEYS[key]);
+    if (typeof value === "boolean") return value;
+  } catch (e) {
+    // настройка недоступна — берём значение из config.js
+  }
+  return !!SETTING_DEFAULTS[key];
+}
+
+function writeSetting(key, value) {
+  try {
+    world.setDynamicProperty(SETTING_KEYS[key], !!value);
+  } catch (e) {
+    console.warn("[NaturalDisasters] не удалось сохранить настройку " + key + ": " + e);
+  }
+}
+
+function clearSettings() {
+  for (const key of Object.keys(SETTING_KEYS)) {
+    try {
+      world.setDynamicProperty(SETTING_KEYS[key], undefined);
+    } catch (e) {
+      // пропускаем
+    }
+  }
+}
+
+function modEnabled() {
+  return readSetting("enabled");
+}
+
+function isEnabled(id) {
+  if (id === "enabled") return modEnabled();
+  return readSetting(id);
+}
+
+// ============================================================================
 //  Состояние аддона
 // ============================================================================
 
@@ -286,7 +390,7 @@ const S = {
   state: "idle", // "idle" | "warning" | "active"
   current: null, // id активного бедствия
   timer: 0, // тиков до конца предупреждения или бедствия
-  nextDay: null, // игровой день, когда случится следующее бедствие
+  nextTick: null, // тик, когда случится следующее автоматическое бедствие
   tornado: null,
   cyclone: null,
   meteor: null,
@@ -295,16 +399,50 @@ const S = {
   nextWeatherTick: 0, // для грозы
 };
 
+function firstDelayTicks() {
+  return Math.max(0, Math.round(C.FIRST_DELAY_MINUTES * 60)) * 20;
+}
+
+function nextDelayTicks() {
+  if (S.nextTick === null) return null;
+  return Math.max(0, S.nextTick - S.tick);
+}
+
+function pluralDays(n) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "день";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "дня";
+  return "дней";
+}
+
+function formatDelay(ticks) {
+  if (ticks <= 0) return "меньше минуты";
+  if (ticks < 24000) return Math.max(1, Math.ceil(ticks / 1200)) + " мин.";
+  const days = Math.max(1, Math.round(ticks / 24000));
+  return days + " " + pluralDays(days);
+}
+
 // ============================================================================
 //  ТОРНАДО
 // ============================================================================
 
-function startTornado() {
+function compassDir(dx, dz) {
+  if (Math.abs(dx) < Math.abs(dz) * 0.4) return dz < 0 ? "к северу" : "к югу";
+  if (Math.abs(dz) < Math.abs(dx) * 0.4) return dx > 0 ? "к востоку" : "к западу";
+  return (dz < 0 ? "к северо-" : "к юго-") + (dx > 0 ? "востоку" : "западу");
+}
+
+function startTornado(preferred) {
   const dim = overworld();
-  const player = pick(overworldPlayers());
+  const players = overworldPlayers();
+  let player = null;
+  if (preferred && players.indexOf(preferred) >= 0) player = preferred;
+  if (!player) player = pick(players);
   if (!player) return;
   const angle = Math.random() * TAU;
-  const dist = C.TORNADO_START_DISTANCE;
+  // При ручном запуске воронка появляется ближе, чтобы её было видно сразу.
+  const dist = preferred ? Math.min(C.TORNADO_START_DISTANCE, 18) : C.TORNADO_START_DISTANCE;
   const x = Math.floor(player.location.x + Math.sin(angle) * dist);
   const z = Math.floor(player.location.z + Math.cos(angle) * dist);
   const gy = topY(dim, x, z);
@@ -315,6 +453,13 @@ function startTornado() {
     // летит сначала в сторону игрока
     angle: angle + Math.PI,
   };
+  msg(
+    "§cТорнадо появилось " +
+      compassDir(x - player.location.x, z - player.location.z) +
+      " от тебя, примерно в " +
+      Math.round(dist) +
+      " блоках."
+  );
 }
 
 function tickTornado() {
@@ -867,11 +1012,12 @@ function endEarthquake() {
 
 const DISASTERS = {
   tornado: {
+    label: "Торнадо",
     name: "§cТОРНАДО",
     warn: "§cВнимание! К вам приближается ТОРНАДО! Спрячьтесь под землёй или бегите в сторону.",
     start: "§cТорнадо коснулось земли! Оно ломает деревья и засасывает всё вокруг.",
     end: "§aТорнадо утихло. Можно выдохнуть.",
-    enabled: () => C.TORNADO_ENABLED,
+    enabled: () => isEnabled("tornado"),
     weight: () => C.TORNADO_WEIGHT,
     duration: () => C.TORNADO_DURATION_SECONDS,
     startFn: startTornado,
@@ -879,11 +1025,12 @@ const DISASTERS = {
     endFn: endTornado,
   },
   cyclone: {
+    label: "Циклон",
     name: "§9ЦИКЛОН",
     warn: "§9Внимание! Приближается аномальный ЦИКЛОН! Будет сильный ветер, ливень и молнии.",
     start: "§9Циклон обрушился на мир! Ветер срывает листву, небо потемнело.",
     end: "§aЦиклон ушёл. Погода проясняется.",
-    enabled: () => C.CYCLONE_ENABLED,
+    enabled: () => isEnabled("cyclone"),
     weight: () => C.CYCLONE_WEIGHT,
     duration: () => C.CYCLONE_DURATION_SECONDS,
     startFn: startCyclone,
@@ -891,11 +1038,12 @@ const DISASTERS = {
     endFn: endCyclone,
   },
   thunderstorm: {
+    label: "Гроза",
     name: "§eСИЛЬНАЯ ГРОЗА",
     warn: "§eВнимание! Приближается сильная гроза с частыми молниями! Не стойте на открытом месте.",
     start: "§eГроза началась! Молнии бьют рядом, ливень стеной.",
     end: "§aГроза прошла. Погода проясняется.",
-    enabled: () => C.THUNDERSTORM_ENABLED,
+    enabled: () => isEnabled("thunderstorm"),
     weight: () => C.THUNDERSTORM_WEIGHT,
     duration: () => C.THUNDERSTORM_DURATION_SECONDS,
     startFn: startThunderstorm,
@@ -903,11 +1051,12 @@ const DISASTERS = {
     endFn: endThunderstorm,
   },
   meteor: {
+    label: "Метеориты",
     name: "§6МЕТЕОРИТНЫЙ ДОЖДЬ",
     warn: "§6Внимание! С неба летят МЕТЕОРИТЫ! Держитесь подальше от мест падения.",
     start: "§6Метеоритный дождь начался! Смотрите в небо и не стойте под ударом.",
     end: "§aМетеоритный дождь закончился.",
-    enabled: () => C.METEOR_ENABLED,
+    enabled: () => isEnabled("meteor"),
     weight: () => C.METEOR_WEIGHT,
     duration: () => C.METEOR_DURATION_SECONDS,
     startFn: startMeteorShower,
@@ -915,11 +1064,12 @@ const DISASTERS = {
     endFn: endMeteorShower,
   },
   earthquake: {
+    label: "Землетрясение",
     name: "§7ЗЕМЛЕТРЯСЕНИЕ",
     warn: "§7Внимание! Земля дрожит — начинается ЗЕМЛЕТРЯСЕНИЕ! Отойдите от деревьев и построек.",
     start: "§7Землетрясение началось! Земля трескается и шатает всё вокруг.",
     end: "§aЗемлетрясение закончилось.",
-    enabled: () => C.EARTHQUAKE_ENABLED,
+    enabled: () => isEnabled("earthquake"),
     weight: () => C.EARTHQUAKE_WEIGHT,
     duration: () => C.EARTHQUAKE_DURATION_SECONDS,
     startFn: startEarthquake,
@@ -931,7 +1081,7 @@ const DISASTERS = {
 const DISASTER_IDS = Object.keys(DISASTERS);
 
 // ============================================================================
-//  Планировщик: ожидание -> предупреждение -> бедствие -> ожидание ...
+//  Планировщик и управление текущим бедствием
 // ============================================================================
 
 function chooseDisaster() {
@@ -945,6 +1095,16 @@ function chooseDisaster() {
     if (r <= 0) return id;
   }
   return ids[ids.length - 1];
+}
+
+function scheduleNext() {
+  if (!modEnabled()) {
+    S.nextTick = null;
+    return;
+  }
+  const minD = Math.max(1, Math.round(C.DAYS_BETWEEN_MIN));
+  const maxD = Math.max(minD, Math.round(C.DAYS_BETWEEN_MAX));
+  S.nextTick = S.tick + randInt(minD, maxD) * 24000;
 }
 
 function startWarning(id) {
@@ -994,18 +1154,81 @@ function endDisaster() {
   S.cyclone = null;
   S.meteor = null;
   S.quake = null;
-  const minD = Math.max(1, Math.round(C.DAYS_BETWEEN_MIN));
-  const maxD = Math.max(minD, Math.round(C.DAYS_BETWEEN_MAX));
-  S.nextDay = world.getDay() + randInt(minD, maxD);
+  scheduleNext();
+}
+
+// Мгновенно останавливает предупреждение или активное бедствие.
+function stopCurrent(announce) {
+  const wasActive = S.state === "active";
+  if (S.state !== "idle" && S.current && DISASTERS[S.current]) {
+    try {
+      DISASTERS[S.current].endFn();
+    } catch (e) {
+      console.warn("[NaturalDisasters] stop " + S.current + ": " + e);
+    }
+  }
+  S.state = "idle";
+  S.current = null;
+  S.timer = 0;
+  S.tornado = null;
+  S.cyclone = null;
+  S.meteor = null;
+  S.quake = null;
+  if (announce && wasActive) msg("§eТекущее бедствие остановлено.");
+  scheduleNext();
+}
+
+// Ручной запуск бедствия прямо сейчас (из меню или команды): без предупреждения.
+function launchNow(id, preferred) {
+  const d = DISASTERS[id];
+  if (!d) return;
+  if (!modEnabled()) {
+    reply(preferred, "§cАддон сейчас выключен. Включи его в меню или командой §e/scriptevent nd on§c.");
+    return;
+  }
+  if (S.state !== "idle") stopCurrent(false);
+  S.state = "active";
+  S.current = id;
+  S.timer = Math.max(5, Math.round(d.duration())) * 20;
+  msg(d.start);
+  try {
+    d.startFn(preferred);
+  } catch (e) {
+    console.warn("[NaturalDisasters] launch " + id + ": " + e);
+  }
+  for (const p of overworldPlayers()) {
+    title(p, d.name, "§eЗапущено вручную", 70);
+    try {
+      p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 1.0 });
+    } catch (e) {
+      // пропускаем
+    }
+    try {
+      p.playSound("note.pling", { volume: 1.0, pitch: 1.3 });
+    } catch (e) {
+      // пропускаем
+    }
+  }
+}
+
+// Реакция на смену настроек: сразу применяем к планировщику.
+function applySettingChange() {
+  if (!modEnabled()) {
+    if (S.state !== "idle") stopCurrent(false);
+    S.nextTick = null;
+    return;
+  }
+  if (S.state === "idle" && S.nextTick === null) {
+    S.nextTick = S.tick + firstDelayTicks();
+  }
 }
 
 function schedulerTick() {
   if (S.tick % 20 !== 0) return; // проверяем раз в секунду
   const players = overworldPlayers();
   if (players.length === 0) return;
-  const day = world.getDay();
-  if (S.nextDay === null) S.nextDay = day + Math.max(0, Math.round(C.FIRST_DELAY_DAYS));
-  if (day < S.nextDay) return;
+  if (S.nextTick === null) S.nextTick = S.tick + firstDelayTicks();
+  if (S.tick < S.nextTick) return;
   if (world.getTimeOfDay() < C.DAY_START_TICK) return;
   const id = chooseDisaster();
   if (!id) return;
@@ -1044,14 +1267,507 @@ function activeTick() {
   if (S.timer <= 0) endDisaster();
 }
 
+// Строки статуса для чата и меню.
+function statusLines() {
+  const on = modEnabled();
+  const lines = [];
+  lines.push("§7Аддон: " + (on ? "§aвключён" : "§cвыключен"));
+  lines.push(
+    "§7Бедствия: " +
+      DISASTER_IDS.map((id) => DISASTERS[id].label + (isEnabled(id) ? " §aвкл" : " §cвыкл")).join("§7, ")
+  );
+  if (S.state === "active" && S.current) {
+    lines.push(
+      "§7Сейчас идёт: " + DISASTERS[S.current].name + " §7(осталось " + Math.ceil(S.timer / 20) + " сек.)"
+    );
+  } else if (S.state === "warning" && S.current) {
+    lines.push(
+      "§7Предупреждение: " + DISASTERS[S.current].name + " §7через " + Math.ceil(S.timer / 20) + " сек."
+    );
+  } else if (!on) {
+    lines.push("§7Следующее бедствие: не запланировано");
+  } else {
+    const t = nextDelayTicks();
+    lines.push("§7Следующее бедствие: §e" + (t === null ? "совсем скоро" : "через " + formatDelay(t)));
+  }
+  return lines;
+}
+
+// ============================================================================
+//  Предмет «Пульт бедствий»
+// ============================================================================
+
+const ITEM_ID = "nd:disaster_remote";
+const FALLBACK_ITEM_ID = "minecraft:clock";
+const ITEM_MARK = "nd:remote";
+const FALLBACK_NAME = "§cПульт бедствий";
+const ITEM_LORE = ["§7Нажми, чтобы открыть меню бедствий"];
+
+// Создаёт пульт. Если кастомный предмет не загрузился (например, ресурспак
+// не включён и игра не знает nd:disaster_remote), берём ванильные часы
+// с тем же названием и меткой — они работают так же.
+function makeRemoteItem() {
+  try {
+    const stack = new ItemStack(ITEM_ID, 1);
+    stack.setLore(ITEM_LORE);
+    stack.setDynamicProperty(ITEM_MARK, true);
+    return stack;
+  } catch (e) {
+    // кастомный предмет недоступен — пробуем ванильные часы
+  }
+  try {
+    const stack = new ItemStack(FALLBACK_ITEM_ID, 1);
+    stack.nameTag = FALLBACK_NAME;
+    stack.setLore(ITEM_LORE);
+    stack.setDynamicProperty(ITEM_MARK, true);
+    return stack;
+  } catch (e) {
+    return undefined;
+  }
+}
+
+function isRemoteItem(stack) {
+  if (!stack) return false;
+  try {
+    if (stack.typeId === ITEM_ID) return true;
+    if (stack.typeId !== FALLBACK_ITEM_ID) return false;
+    if (stack.getDynamicProperty(ITEM_MARK) === true) return true;
+    return stack.nameTag === FALLBACK_NAME;
+  } catch (e) {
+    return false;
+  }
+}
+
+function getContainer(player) {
+  try {
+    const inv = player.getComponent("minecraft:inventory");
+    return inv && inv.container ? inv.container : undefined;
+  } catch (e) {
+    return undefined;
+  }
+}
+
+function hasRemote(player) {
+  const container = getContainer(player);
+  if (!container) return false;
+  try {
+    for (let i = 0; i < container.size; i++) {
+      if (isRemoteItem(container.getItem(i))) return true;
+    }
+  } catch (e) {
+    // пропускаем
+  }
+  return false;
+}
+
+// Возвращает: "given" | "already" | "full" | "error".
+function giveRemote(player) {
+  if (!isValidPlayer(player)) return "error";
+  if (hasRemote(player)) return "already";
+  const container = getContainer(player);
+  if (!container) return "error";
+  const item = makeRemoteItem();
+  if (!item) return "error";
+  try {
+    const left = container.addItem(item);
+    return left ? "full" : "given";
+  } catch (e) {
+    return "error";
+  }
+}
+
+// ============================================================================
+//  Приветствие при входе
+// ============================================================================
+
+const greeted = new Set();
+
+function greetPlayer(player) {
+  if (!isValidPlayer(player)) return;
+  const pid = player.id;
+  if (greeted.has(pid)) return;
+  greeted.add(pid);
+
+  if (modEnabled() && S.nextTick === null) S.nextTick = S.tick + firstDelayTicks();
+
+  const result = giveRemote(player);
+  const lines = [];
+  lines.push("§aАддон «Природные бедствия» загружен и работает.");
+  for (const l of statusLines()) lines.push(l);
+  if (result === "given") {
+    lines.push(
+      "§eПульт «Пульт бедствий» выдан в инвентарь. Нажми на него (ПКМ на ПК или нажатие на телефоне), чтобы открыть меню."
+    );
+  } else if (result === "already") {
+    lines.push("§eПульт «Пульт бедствий» уже у тебя в инвентаре. Нажми на него, чтобы открыть меню.");
+  } else if (result === "full") {
+    lines.push("§cВ инвентаре нет свободного места для пульта. Освободи слот и введи в чате: §e/scriptevent nd give");
+  }
+  lines.push("§7Если меню не открылось, введи в чате: §e/scriptevent nd help");
+  for (const l of lines) {
+    try {
+      player.sendMessage(C.CHAT_PREFIX + l);
+    } catch (e) {
+      // игрок уже вышел
+    }
+  }
+  title(
+    player,
+    "§cПриродные бедствия",
+    result === "full" ? "§cОсвободи слот под пульт" : "§eПульт бедствий у тебя в инвентаре",
+    70
+  );
+  try {
+    player.playSound("note.pling", { volume: 1.0, pitch: 0.8 });
+  } catch (e) {
+    // пропускаем
+  }
+}
+
+// ============================================================================
+//  Меню (формы @minecraft/server-ui)
+// ============================================================================
+
+// Показывает форму. Возвращает ответ, undefined (игрок закрыл) или null (ошибка).
+async function askForm(player, buildForm) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (!isValidPlayer(player)) return undefined;
+    try {
+      const response = await buildForm().show(player);
+      if (response.canceled) {
+        if (response.cancelationReason === FormCancelationReason.UserBusy) {
+          await sleepTicks(20);
+          continue;
+        }
+        return undefined;
+      }
+      return response;
+    } catch (e) {
+      console.warn("[NaturalDisasters] form error: " + e);
+      return null;
+    }
+  }
+  return undefined;
+}
+
+async function showMainMenu(player) {
+  if (!isValidPlayer(player)) return;
+  const actions = [];
+  const resp = await askForm(player, () => {
+    actions.length = 0;
+    const form = new ActionFormData();
+    form.title("§cПульт бедствий");
+    form.body(statusLines().join("\n"));
+    for (const id of DISASTER_IDS) {
+      const d = DISASTERS[id];
+      form.button((isEnabled(id) ? "§e" : "§8") + "Запустить: " + d.name);
+      actions.push({ type: "launch", id: id });
+    }
+    if (S.state !== "idle") {
+      form.button("§cОстановить текущее бедствие");
+      actions.push({ type: "stop" });
+    }
+    form.button("§bНастройки: включить / выключить");
+    actions.push({ type: "settings" });
+    form.button("§7Сбросить настройки");
+    actions.push({ type: "reset" });
+    form.button("§7Помощь и команды");
+    actions.push({ type: "help" });
+    return form;
+  });
+
+  if (resp === null) {
+    reply(player, "§cМеню не открылось. Используй команды в чате: §e/scriptevent nd help");
+    return;
+  }
+  if (!resp || resp.selection === undefined) return;
+  const action = actions[resp.selection];
+  if (!action) return;
+
+  if (action.type === "launch") {
+    launchNow(action.id, player);
+  } else if (action.type === "stop") {
+    if (S.state === "idle") reply(player, "§7Сейчас нет активного бедствия.");
+    else stopCurrent(true);
+  } else if (action.type === "settings") {
+    await showSettingsMenu(player);
+  } else if (action.type === "reset") {
+    clearSettings();
+    applySettingChange();
+    reply(player, "§aНастройки сброшены к стандартным (как в config.js).");
+  } else if (action.type === "help") {
+    sendHelp(player);
+  }
+}
+
+async function showSettingsMenu(player) {
+  const resp = await askForm(player, () => {
+    const form = new ModalFormData();
+    form.title("§bНастройки бедствий");
+    form.toggle("Аддон включён (главный выключатель)", modEnabled());
+    form.toggle("Торнадо", isEnabled("tornado"));
+    form.toggle("Циклон / ураган", isEnabled("cyclone"));
+    form.toggle("Сильная гроза", isEnabled("thunderstorm"));
+    form.toggle("Метеоритный дождь", isEnabled("meteor"));
+    form.toggle("Землетрясение", isEnabled("earthquake"));
+    form.submitButton("Сохранить");
+    return form;
+  });
+
+  if (resp === null) {
+    reply(player, "§cМеню не открылось. Используй команды в чате: §e/scriptevent nd help");
+    return;
+  }
+  if (!resp) return;
+  const values = resp.formValues;
+  if (!values || values.length < 6) {
+    reply(player, "§cНе удалось прочитать настройки. Попробуй ещё раз или используй команды: §e/scriptevent nd help");
+    return;
+  }
+
+  writeSetting("enabled", !!values[0]);
+  for (let i = 0; i < DISASTER_IDS.length; i++) {
+    writeSetting(DISASTER_IDS[i], !!values[i + 1]);
+  }
+  applySettingChange();
+
+  reply(player, "§aНастройки сохранены и уже действуют.");
+  for (const l of statusLines()) reply(player, l);
+  if (modEnabled() && DISASTER_IDS.every((id) => !isEnabled(id))) {
+    reply(player, "§eВсе бедствия выключены: автоматически они запускаться не будут. Можно запускать вручную из меню.");
+  }
+}
+
+function sendHelp(player) {
+  const lines = [
+    "§eПульт бедствий — как пользоваться:",
+    "§7Пульт лежит в инвентаре. Нажми на него (ПКМ на ПК или нажатие на телефоне) — откроется меню: запуск любого бедствия, настройки, статус, сброс.",
+    "§7Если меню не открывается, вводи в чат команды:",
+    "§e/scriptevent nd help §7— эта справка",
+    "§e/scriptevent nd status §7— статус и время до следующего бедствия",
+    "§e/scriptevent nd menu §7— открыть меню ещё раз",
+    "§e/scriptevent nd give §7— выдать пульт",
+    "§e/scriptevent nd tornado §7— запустить торнадо прямо сейчас (cyclone, thunderstorm, meteor, earthquake)",
+    "§e/scriptevent nd stop §7— остановить текущее бедствие",
+    "§e/scriptevent nd on §7/ §e/scriptevent nd off §7— включить / выключить аддон",
+    "§e/scriptevent nd toggle tornado §7— включить / выключить одно бедствие (или enable / disable; вместо названия можно all)",
+    "§e/scriptevent nd reset §7— вернуть стандартные настройки",
+  ];
+  for (const l of lines) reply(player, l);
+}
+
+// ============================================================================
+//  Команды /scriptevent nd ...
+// ============================================================================
+
+const CMD_ALIASES = {
+  help: "help",
+  "?": "help",
+  помощь: "help",
+  menu: "menu",
+  меню: "menu",
+  пульт: "menu",
+  give: "give",
+  выдать: "give",
+  status: "status",
+  статус: "status",
+  stop: "stop",
+  стоп: "stop",
+  остановить: "stop",
+  on: "on",
+  вкл: "on",
+  включить: "on",
+  off: "off",
+  выкл: "off",
+  выключить: "off",
+  reset: "reset",
+  сброс: "reset",
+  enable: "enable",
+  disable: "disable",
+  toggle: "toggle",
+  tornado: "tornado",
+  торнадо: "tornado",
+  смерч: "tornado",
+  cyclone: "cyclone",
+  циклон: "cyclone",
+  ураган: "cyclone",
+  thunderstorm: "thunderstorm",
+  гроза: "thunderstorm",
+  ливень: "thunderstorm",
+  meteor: "meteor",
+  метеорит: "meteor",
+  метеориты: "meteor",
+  earthquake: "earthquake",
+  землетрясение: "earthquake",
+};
+
+function applyToggle(command, rawArg, player) {
+  const argKey = String(rawArg || "").trim().toLowerCase();
+  let ids = null;
+  if (argKey === "all" || argKey === "все" || argKey === "всё") {
+    ids = DISASTER_IDS.slice();
+  } else {
+    const mapped = CMD_ALIASES[argKey];
+    if (mapped && DISASTERS[mapped]) ids = [mapped];
+  }
+  if (!ids) {
+    reply(player, "§cУкажи бедствие: tornado, cyclone, thunderstorm, meteor, earthquake (или all).");
+    return;
+  }
+  for (const id of ids) {
+    let value;
+    if (command === "enable") value = true;
+    else if (command === "disable") value = false;
+    else value = !isEnabled(id);
+    writeSetting(id, value);
+  }
+  applySettingChange();
+  for (const id of ids) {
+    reply(player, "§7" + DISASTERS[id].label + ": " + (isEnabled(id) ? "§aвключено" : "§cвыключено"));
+  }
+}
+
+function handleCommand(rawCmd, rawArg, player) {
+  const key = String(rawCmd || "").trim().toLowerCase();
+  const cmd = CMD_ALIASES[key];
+  if (!cmd) {
+    reply(player, "§cНеизвестная команда «" + key + "». Введи: §e/scriptevent nd help");
+    return;
+  }
+  if (cmd === "help") {
+    sendHelp(player);
+  } else if (cmd === "menu") {
+    if (!player) {
+      reply(player, "§cМеню может открыть только игрок.");
+      return;
+    }
+    showMainMenu(player);
+  } else if (cmd === "give") {
+    if (!player) {
+      reply(player, "§cПульт может получить только игрок.");
+      return;
+    }
+    const result = giveRemote(player);
+    if (result === "given") reply(player, "§aПульт выдан в инвентарь.");
+    else if (result === "already") reply(player, "§7Пульт уже у тебя в инвентаре.");
+    else if (result === "full") reply(player, "§cВ инвентаре нет свободного места.");
+    else reply(player, "§cНе удалось выдать пульт.");
+  } else if (cmd === "status") {
+    for (const l of statusLines()) reply(player, l);
+  } else if (DISASTERS[cmd]) {
+    launchNow(cmd, player);
+  } else if (cmd === "stop") {
+    if (S.state === "idle") reply(player, "§7Сейчас нет активного бедствия.");
+    else stopCurrent(true);
+  } else if (cmd === "on") {
+    writeSetting("enabled", true);
+    applySettingChange();
+    reply(player, "§aАддон включён. Следующее бедствие: " + statusLines()[statusLines().length - 1]);
+  } else if (cmd === "off") {
+    writeSetting("enabled", false);
+    applySettingChange();
+    reply(player, "§cАддон выключен. Автоматические бедствия не запускаются.");
+  } else if (cmd === "reset") {
+    clearSettings();
+    applySettingChange();
+    reply(player, "§aНастройки сброшены к стандартным (как в config.js).");
+  } else if (cmd === "enable" || cmd === "disable" || cmd === "toggle") {
+    applyToggle(cmd, rawArg, player);
+  }
+}
+
+system.afterEvents.scriptEventReceive.subscribe((ev) => {
+  try {
+    const id = String(ev.id || "").toLowerCase();
+    const player =
+      ev.sourceEntity && ev.sourceEntity.typeId === "minecraft:player" ? ev.sourceEntity : undefined;
+    if (id === "nd") {
+      const raw = String(ev.message || "").trim();
+      const parts = raw.split(/\s+/);
+      handleCommand(parts[0] || "help", parts.slice(1).join(" "), player);
+    } else if (id.indexOf("nd:") === 0) {
+      handleCommand(id.slice(3), String(ev.message || "").trim(), player);
+    }
+  } catch (e) {
+    console.warn("[NaturalDisasters] command: " + e);
+  }
+});
+
+// ============================================================================
+//  События: вход игрока, использование пульта
+// ============================================================================
+
+world.afterEvents.playerSpawn.subscribe((ev) => {
+  const player = ev.player;
+  if (!player) return;
+  // Небольшая задержка: экран и инвентарь игрока готовы после загрузки.
+  system.runTimeout(() => {
+    try {
+      greetPlayer(player);
+    } catch (e) {
+      console.warn("[NaturalDisasters] greet: " + e);
+    }
+  }, 20);
+});
+
+world.afterEvents.playerLeave.subscribe((ev) => {
+  try {
+    const pid = ev.playerId;
+    greeted.delete(pid);
+    menuOpenedAt.delete(pid);
+  } catch (e) {
+    // пропускаем
+  }
+});
+
+const menuOpenedAt = new Map();
+
+function remoteUse(player) {
+  if (!isValidPlayer(player)) return;
+  const now = S.tick;
+  const last = menuOpenedAt.get(player.id);
+  if (last !== undefined && now - last < 10) return; // двойное событие: itemUse + itemUseOn
+  menuOpenedAt.set(player.id, now);
+  showMainMenu(player);
+}
+
+// ПКМ / «использовать» по воздуху.
+world.afterEvents.itemUse.subscribe((ev) => {
+  try {
+    if (!ev.source || !isRemoteItem(ev.itemStack)) return;
+    const player = ev.source;
+    system.run(() => remoteUse(player));
+  } catch (e) {
+    // пропускаем
+  }
+});
+
+// Нажатие пультом по блоку (на телефоне бывает вместо itemUse).
+world.afterEvents.itemUseOn.subscribe((ev) => {
+  try {
+    if (!ev.source || !isRemoteItem(ev.itemStack)) return;
+    const player = ev.source;
+    system.run(() => remoteUse(player));
+  } catch (e) {
+    // пропускаем
+  }
+});
+
 // ============================================================================
 //  Главный цикл (20 тиков = 1 секунда)
 // ============================================================================
 
+let startupTicks = 0;
+
 system.runInterval(() => {
   S.tick++;
-  if (!C.MOD_ENABLED) return;
+  startupTicks++;
   try {
+    // Если игрок уже был в мире в момент загрузки скрипта — приветствуем его.
+    if (startupTicks === 40) {
+      for (const p of world.getAllPlayers()) greetPlayer(p);
+    }
+    if (!modEnabled()) return;
     if (S.state === "idle") schedulerTick();
     else if (S.state === "warning") warningTick();
     else if (S.state === "active") activeTick();
@@ -1060,4 +1776,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 1.1: " + DISASTER_IDS.join(", "));
