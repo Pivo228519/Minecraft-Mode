@@ -1,0 +1,41 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "pack.name",
+    "description": "pack.description",
+    "uuid": "220d59c0-bcb4-4f38-a11e-0c3bfeb2115a",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 60]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "b6ee5b95-106c-4833-b641-59115af7c11e",
+      "version": [1, 0, 0],
+      "description": "Natural Disasters behaviour pack (data module)"
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "entry": "scripts/main.js",
+      "uuid": "6a44a54b-8103-4f3a-a2dc-25ae82a7215b",
+      "version": [1, 0, 0],
+      "description": "Natural Disasters script: random disaster scheduler and events"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "1.17.0"
+    },
+    {
+      "uuid": "c8725adb-e198-464e-a6ad-984984580594",
+      "version": [1, 0, 0]
+    }
+  ],
+  "metadata": {
+    "authors": ["Pivo228519"],
+    "license": "MIT",
+    "product_type": "addon"
+  }
+}
