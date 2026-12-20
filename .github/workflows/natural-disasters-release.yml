@@ -1,0 +1,25 @@
+name: Attach Natural Disasters mcaddon to release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/natural-disasters-release.yml
+      - bedrock-natural-disasters/NaturalDisasters.mcaddon
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload NaturalDisasters.mcaddon to tag bedrock-natural-disasters-1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release upload bedrock-natural-disasters-1.0
+          bedrock-natural-disasters/NaturalDisasters.mcaddon
+          --clobber --repo "$GITHUB_REPOSITORY"
