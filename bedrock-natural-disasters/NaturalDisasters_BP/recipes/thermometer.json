@@ -1,0 +1,14 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:recipe_shaped": {
+    "description": { "identifier": "nd:thermometer_recipe" },
+    "tags": ["crafting_table"],
+    "pattern": [" G ", " R ", " I "],
+    "key": {
+      "G": { "item": "minecraft:glass" },
+      "R": { "item": "minecraft:redstone" },
+      "I": { "item": "minecraft:iron_ingot" }
+    },
+    "result": { "item": "nd:thermometer" }
+  }
+}

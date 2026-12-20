@@ -1,0 +1,13 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:recipe_shaped": {
+    "description": { "identifier": "nd:anemometer_recipe" },
+    "tags": ["crafting_table"],
+    "pattern": [" S ", "I I", " I "],
+    "key": {
+      "S": { "item": "minecraft:stick" },
+      "I": { "item": "minecraft:iron_ingot" }
+    },
+    "result": { "item": "nd:anemometer" }
+  }
+}

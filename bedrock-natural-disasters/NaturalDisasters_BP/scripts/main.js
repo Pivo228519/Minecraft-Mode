@@ -331,8 +331,8 @@ const SETTING_KEYS = {
   tornado: "nd:set:tornado",
   cyclone: "nd:set:cyclone",
   thunderstorm: "nd:set:thunderstorm",
-  meteor: "nd:set:meteor",
-  earthquake: "nd:set:earthquake",
+  squall: "nd:set:squall",
+  supercell: "nd:set:supercell",
 };
 
 const SETTING_DEFAULTS = {
@@ -340,8 +340,8 @@ const SETTING_DEFAULTS = {
   tornado: C.TORNADO_ENABLED,
   cyclone: C.CYCLONE_ENABLED,
   thunderstorm: C.THUNDERSTORM_ENABLED,
-  meteor: C.METEOR_ENABLED,
-  earthquake: C.EARTHQUAKE_ENABLED,
+  squall: C.SQUALL_ENABLED,
+  supercell: C.SUPERCELL_ENABLED,
 };
 
 function readSetting(key) {
@@ -387,6 +387,15 @@ function isEnabled(id) {
 
 const S = {
   tick: 0,
+  atmosphere: {
+    humidity: 0.5,
+    temperature: 20,
+    pressure: 1013,
+    instability: 0,
+    windDir: 0,
+    windSpeed: 0.1,
+    pressureHistory: [],
+  },
   state: "idle", // "idle" | "warning" | "active"
   current: null, // id активного бедствия
   timer: 0, // тиков до конца предупреждения или бедствия
@@ -456,6 +465,10 @@ function makeTornado(preferred, cx, cz) {
     // летит сначала в сторону игрока
     angle: angle + Math.PI,
     life: 0,
+    radius: C.TORNADO_RADIUS,
+    strength: 1,
+    meander: (Math.random() - 0.5) * 0.05,
+    restrengthenIn: randInt(100, 300),
   };
 }
 
@@ -508,11 +521,19 @@ function tickTornadoes() {
   t.z += Math.cos(t.angle) * C.TORNADO_SPEED;
   const gy = topY(dim, t.x, t.z);
   if (gy !== undefined) t.y = gy + 1;
+  // торнадо виляет и меняет ширину, может снова набрать силу
+  t.angle += t.meander;
+  t.radius = clamp(t.radius + (Math.random() - 0.5) * 0.08, 1.2, C.TORNADO_RADIUS * 1.8);
+  t.strength = clamp(t.strength + (Math.random() - 0.48) * 0.01, 0.5, 1.8);
+  if (--t.restrengthenIn <= 0) {
+    t.strength = clamp(t.strength + 0.35, 0.5, 1.8);
+    t.restrengthenIn = randInt(120, 360);
+  }
 
   // --- ломаем слабые блоки вокруг воронки ---
   for (let i = 0; i < C.TORNADO_BLOCKS_PER_TICK; i++) {
     const a = Math.random() * TAU;
-    const r = Math.sqrt(Math.random()) * C.TORNADO_RADIUS;
+    const r = Math.sqrt(Math.random()) * t.radius;
     const bx = Math.floor(t.x + Math.cos(a) * r);
     const bz = Math.floor(t.z + Math.sin(a) * r);
     const by = Math.floor(t.y) + randInt(0, C.TORNADO_HEIGHT);
@@ -594,7 +615,7 @@ function tickTornadoes() {
     const perRing = 5;
     for (let ring = 0; ring < rings; ring++) {
       const heightFrac = ring / (rings - 1);
-      const r = 1.2 + heightFrac * (C.TORNADO_RADIUS - 1);
+      const r = 1.2 + heightFrac * (t.radius - 1);
       const y = t.y + 0.5 + heightFrac * C.TORNADO_HEIGHT;
       for (let i = 0; i < perRing; i++) {
         const a = baseAngle + (i / perRing) * TAU + ring * 0.4;
@@ -662,6 +683,8 @@ function startCyclone(preferred) {
   S.cyclone = {
     x: cx,
     z: cz,
+    isSquall: false,
+    isSupercell: false,
     angle: Math.random() * TAU,
     gustEndTick: 0,
     nextGustTick: S.tick + randInt(5, 10) * 20,
@@ -674,7 +697,7 @@ function startCyclone(preferred) {
   };
   // тревожный экранный эффект и уведомление
   for (const p of players) {
-    title(p, "§9Аномальный циклон", "§cПриближается! Прячься или беги", 80);
+    actionbar(p, "§9Аномальный циклон приближается");
     try {
       p.addEffect("darkness", C.CYCLONE_SCREEN_DARKNESS_TICKS, { amplifier: 0, showParticles: false });
     } catch (e) {
@@ -688,10 +711,6 @@ function startCyclone(preferred) {
   }
   msg("§9Аномальный циклон приближается! Он движется за игроком и несёт торнадо и метеориты.");
   sound("ambient.weather.thunder", { x: cx, y: 64, z: cz }, 1.2, 0.6);
-  // запускаем метеориты как часть катастрофы
-  if (C.CYCLONE_METEORS_ENABLED && C.METEOR_ENABLED && isEnabled("meteor") && !S.meteor) {
-    startMeteorShower();
-  }
   // создаём 2-4 торнадо внутри циклона
   maintainCycloneTornadoes();
 }
@@ -848,10 +867,13 @@ function tickCyclone() {
   }
   if (c.leafBudget > 16) c.leafBudget = 16;
 
-  // --- поддерживаем 2-4 торнадо внутри циклона ---
-  maintainCycloneTornadoes();
-  // тикаем торнадо
-  tickTornadoes();
+  // --- поддерживаем 2-4 торнадо внутри циклона (не для шквала) ---
+  if (!c.isSquall) {
+    maintainCycloneTornadoes();
+    tickTornadoes();
+  } else {
+    S.tornadoes = [];
+  }
 
   // --- метеориты во время циклона ---
   if (S.meteor) {
@@ -901,11 +923,48 @@ function tickCyclone() {
 }
 
 function endCyclone() {
-  // останавливаем вложенные торнадо и метеориты
+  // останавливаем вложенные торнадо
   S.tornadoes = [];
-  if (S.meteor) endMeteorShower();
   S.cyclone = null;
   clearWeather();
+}
+
+function startSquall(preferred) {
+  startCyclone(preferred);
+  if (S.cyclone) {
+    S.cyclone.isSquall = true;
+    S.cyclone.tornadoTarget = 0;
+  }
+  S.tornadoes = [];
+  if (S.cyclone) {
+    msg("§bШквал: резкий ветер, возможен град.");
+  }
+}
+
+function tickSquall() {
+  if (S.cyclone) S.cyclone.isSquall = true;
+  tickCyclone();
+}
+
+function endSquall() {
+  endCyclone();
+}
+
+function startSupercell(preferred) {
+  startCyclone(preferred);
+  if (S.cyclone) {
+    S.cyclone.isSupercell = true;
+  }
+  maintainCycloneTornadoes();
+}
+
+function tickSupercell() {
+  if (S.cyclone) S.cyclone.isSupercell = true;
+  tickCyclone();
+}
+
+function endSupercell() {
+  endCyclone();
 }
 
 // ============================================================================
@@ -1213,31 +1272,31 @@ const DISASTERS = {
     tickFn: tickThunderstorm,
     endFn: endThunderstorm,
   },
-  meteor: {
-    label: "Метеориты",
-    name: "§6МЕТЕОРИТНЫЙ ДОЖДЬ",
-    warn: "§6Внимание! С неба летят МЕТЕОРИТЫ! Держитесь подальше от мест падения.",
-    start: "§6Метеоритный дождь начался! Смотрите в небо и не стойте под ударом.",
-    end: "§aМетеоритный дождь закончился.",
-    enabled: () => isEnabled("meteor"),
-    weight: () => C.METEOR_WEIGHT,
-    duration: () => C.METEOR_DURATION_SECONDS,
-    startFn: startMeteorShower,
-    tickFn: tickMeteorShower,
-    endFn: endMeteorShower,
+  squall: {
+    label: "Шквал",
+    name: "§bШКВАЛ",
+    warn: "§bПриближается шквал: резкий ветер и дождь.",
+    start: "§bШквал обрушился на мир! Ветер резко усилился.",
+    end: "§aШквал прошёл.",
+    enabled: () => isEnabled("squall"),
+    weight: () => C.SQUALL_WEIGHT,
+    duration: () => C.SQUALL_DURATION_SECONDS,
+    startFn: startSquall,
+    tickFn: tickSquall,
+    endFn: endSquall,
   },
-  earthquake: {
-    label: "Землетрясение",
-    name: "§7ЗЕМЛЕТРЯСЕНИЕ",
-    warn: "§7Внимание! Земля дрожит — начинается ЗЕМЛЕТРЯСЕНИЕ! Отойдите от деревьев и построек.",
-    start: "§7Землетрясение началось! Земля трескается и шатает всё вокруг.",
-    end: "§aЗемлетрясение закончилось.",
-    enabled: () => isEnabled("earthquake"),
-    weight: () => C.EARTHQUAKE_WEIGHT,
-    duration: () => C.EARTHQUAKE_DURATION_SECONDS,
-    startFn: startEarthquake,
-    tickFn: tickEarthquake,
-    endFn: endEarthquake,
+  supercell: {
+    label: "Суперячейка",
+    name: "§5СУПЕРЯЧЕЙКА",
+    warn: "§5Формируется суперячейка: возможны торнадо и град.",
+    start: "§5Суперячейка активна! Внутри могут родиться торнадо.",
+    end: "§aСуперячейка распалась.",
+    enabled: () => isEnabled("supercell"),
+    weight: () => C.SUPERCELL_WEIGHT,
+    duration: () => C.SUPERCELL_DURATION_SECONDS,
+    startFn: startSupercell,
+    tickFn: tickSupercell,
+    endFn: endSupercell,
   },
 };
 
@@ -1282,7 +1341,6 @@ function startWarning(id) {
   const d = DISASTERS[id];
   msg(d.warn);
   for (const p of overworldPlayers()) {
-    title(p, d.name, "§eЧерез " + Math.round(C.WARNING_SECONDS) + " сек.", 60);
     try {
       p.playSound("note.pling", { volume: 1.0, pitch: 0.7 });
     } catch (e) {
@@ -1302,7 +1360,7 @@ function beginDisaster() {
     console.warn("[NaturalDisasters] start " + S.current + ": " + e);
   }
   for (const p of overworldPlayers()) {
-    title(p, d.name, "§7Бедствие началось!", 40);
+    actionbar(p, d.name + " §7началось");
   }
 }
 
@@ -1365,7 +1423,7 @@ function launchNow(id, preferred) {
     console.warn("[NaturalDisasters] launch " + id + ": " + e);
   }
   for (const p of overworldPlayers()) {
-    title(p, d.name, "§eЗапущено вручную", 70);
+    actionbar(p, d.name + " §eзапущено вручную");
     try {
       p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 1.0 });
     } catch (e) {
@@ -1391,14 +1449,40 @@ function applySettingChange() {
   }
 }
 
+function updateAtmosphere() {
+  const a = S.atmosphere;
+  const tod = timeOfDay();
+  const baseTemp = 18 + 8 * Math.sin((tod / 24000) * TAU - Math.PI / 2);
+  a.temperature += (baseTemp - a.temperature) * 0.02 + (Math.random() - 0.5) * 0.3;
+  a.humidity += (0.55 - a.humidity) * 0.01 + (Math.random() - 0.5) * 0.02;
+  a.humidity = clamp(a.humidity, 0.1, 0.95);
+  a.pressure += (Math.random() - 0.5) * 0.5;
+  a.pressure = clamp(a.pressure, 980, 1035);
+  a.pressureHistory.push(a.pressure);
+  if (a.pressureHistory.length > 60) a.pressureHistory.shift();
+  a.instability = clamp(a.humidity * (a.temperature / 20) - (a.pressure - 1000) / 30, 0, 1);
+  a.windDir += (Math.random() - 0.5) * 0.05;
+  a.windSpeed = 0.05 + a.instability * 0.25 + Math.random() * 0.03;
+}
+
+function chooseStorm() {
+  const a = S.atmosphere;
+  if (a.instability > 0.7 && isEnabled("supercell")) return "supercell";
+  if (a.windSpeed > 0.22 && isEnabled("squall")) return "squall";
+  if (a.instability > 0.45 && isEnabled("cyclone")) return "cyclone";
+  if (a.instability > 0.3 && isEnabled("thunderstorm")) return "thunderstorm";
+  return isEnabled("tornado") ? "tornado" : chooseDisaster();
+}
+
 function schedulerTick() {
   if (S.tick % 20 !== 0) return; // проверяем раз в секунду
   const players = overworldPlayers();
   if (players.length === 0) return;
   if (S.nextTick === null) S.nextTick = S.tick + firstDelayTicks();
   if (S.tick < S.nextTick) return;
-  // Приоритет — аномальный циклон, он преследует игрока.
-  let id = isEnabled("cyclone") ? "cyclone" : chooseDisaster();
+  // Шторм зарождается из состояния атмосферы, а не по таймеру.
+  updateAtmosphere();
+  let id = chooseStorm();
   if (!id) return;
   startWarning(id);
 }
@@ -1762,11 +1846,10 @@ const CMD_ALIASES = {
   thunderstorm: "thunderstorm",
   гроза: "thunderstorm",
   ливень: "thunderstorm",
-  meteor: "meteor",
-  метеорит: "meteor",
-  метеориты: "meteor",
-  earthquake: "earthquake",
-  землетрясение: "earthquake",
+  squall: "squall",
+  шквал: "squall",
+  supercell: "supercell",
+  суперячейка: "supercell",
 };
 
 function applyToggle(command, rawArg, player) {
@@ -1862,6 +1945,64 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 });
 
 // ============================================================================
+//  Приборы: радар, анемометр, барометр, термометр, гигрометр
+// ============================================================================
+
+function windDegrees() {
+  return (((S.atmosphere.windDir / TAU) * 360) + 360) % 360;
+}
+
+async function showRadar(player) {
+  if (!isValidPlayer(player)) return;
+  const a = S.atmosphere;
+  const form = new ActionFormData();
+  form.title("§bПогодный радар");
+  form.body(
+    "Влажность: " + Math.round(a.humidity * 100) + "%\n" +
+      "Температура: " + a.temperature.toFixed(1) + " C\n" +
+      "Давление: " + a.pressure.toFixed(1) + " hPa\n" +
+      "Нестабильность: " + Math.round(a.instability * 100) + "%\n" +
+      "Ветер: " + (a.windSpeed * 100).toFixed(1) + " / " + windDegrees().toFixed(0) + "°\n" +
+      "Текущий шторм: " + (S.state === "active" && S.current ? S.current : "нет")
+  );
+  form.button("OK");
+  try {
+    await form.show(player);
+  } catch (e) {
+    // пропускаем
+  }
+}
+
+function showInstrument(player, id) {
+  if (!isValidPlayer(player)) return;
+  const a = S.atmosphere;
+  if (id === "nd:weather_radar") {
+    showRadar(player);
+    return;
+  }
+  if (id === "nd:anemometer") {
+    reply(player, "§bАнемометр: ветер " + (a.windSpeed * 100).toFixed(1) + ", направление " + windDegrees().toFixed(0) + "°");
+    return;
+  }
+  if (id === "nd:barometer") {
+    const tendency = a.pressureHistory.length > 5 ? a.pressure - a.pressureHistory[0] : 0;
+    reply(
+      player,
+      "§bБарометр: " + a.pressure.toFixed(1) + " hPa, тенденция " + (tendency >= 0 ? "+" : "") + tendency.toFixed(1) + (tendency < -2 ? " (ухудшение)" : "")
+    );
+    return;
+  }
+  if (id === "nd:thermometer") {
+    reply(player, "§bТермометр: " + a.temperature.toFixed(1) + " C");
+    return;
+  }
+  if (id === "nd:hygrometer") {
+    reply(player, "§bГигрометр: " + Math.round(a.humidity * 100) + "%");
+    return;
+  }
+}
+
+// ============================================================================
 //  События: вход игрока, использование пульта
 // ============================================================================
 
@@ -1902,9 +2043,16 @@ function remoteUse(player) {
 // ПКМ / «использовать» по воздуху.
 world.afterEvents.itemUse.subscribe((ev) => {
   try {
-    if (!ev.source || !isRemoteItem(ev.itemStack)) return;
+    if (!ev.source || !ev.itemStack) return;
     const player = ev.source;
-    system.run(() => remoteUse(player));
+    const id = ev.itemStack.typeId;
+    if (isRemoteItem(ev.itemStack)) {
+      system.run(() => remoteUse(player));
+      return;
+    }
+    if (id === "nd:weather_radar" || id === "nd:anemometer" || id === "nd:barometer" || id === "nd:thermometer" || id === "nd:hygrometer") {
+      system.run(() => showInstrument(player, id));
+    }
   } catch (e) {
     // пропускаем
   }
@@ -1921,6 +2069,17 @@ world.afterEvents.itemUseOn.subscribe((ev) => {
   }
 });
 
+world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+  try {
+    const id = ev.block.typeId;
+    if (id !== "nd:weather_radar" && id !== "nd:anemometer") return;
+    const player = ev.player;
+    system.run(() => showInstrument(player, id));
+  } catch (e) {
+    // пропускаем
+  }
+});
+
 // ============================================================================
 //  Главный цикл (20 тиков = 1 секунда)
 // ============================================================================
@@ -1931,6 +2090,7 @@ system.runInterval(() => {
   S.tick++;
   startupTicks++;
   try {
+    if (S.tick % C.ATMOSPHERE_UPDATE_TICKS === 0) updateAtmosphere();
     // Если игрок уже был в мире в момент загрузки скрипта — приветствуем его.
     if (startupTicks === 40) {
       for (const p of world.getAllPlayers()) greetPlayer(p);
@@ -1944,4 +2104,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 2.0: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.1: " + DISASTER_IDS.join(", "));
