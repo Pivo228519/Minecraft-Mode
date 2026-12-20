@@ -33,6 +33,7 @@ import {
   cooldownTicksLeft,
   cooldownSecondsLeft,
   superTotalEquivalent,
+  superExplosionLocation,
 } from "./logic.js";
 
 const S = {
@@ -209,7 +210,7 @@ function greetPlayer(player, allowGive) {
   } else {
     lines.push("§eПульт можно скрафтить из 1 блока земли или получить командой §e/scriptevent oc give");
   }
-  lines.push("§7Режимы: §fЗалп §7(1000 ТНТ в одной точке), §fСверхмощный §7(один огромный взрыв), §fКовёр §7(5000 ТНТ по кругу).");
+  lines.push("§7Режимы: §fЗалп §7(1000 ТНТ в одной точке), §fСверхмощный §7(цепочка взрывов по площади), §fКовёр §7(2000 ТНТ по кругу).");
   lines.push("§7Если меню не открылось, введи в чате: §e/scriptevent oc help");
 
   for (const line of lines) {
@@ -671,8 +672,15 @@ function tickFiring(shot) {
         abortActiveShot(shot, "чанк выгрузился");
         return;
       }
+      const explosionIndex = shot.explosionsDone + shot.failedExplosions;
+      const explosionLocation = superExplosionLocation(
+        shot.center,
+        explosionIndex,
+        C.SUPER_EXPLOSIONS,
+        C.SUPER_CRATER_RADIUS
+      );
       try {
-        const ok = dim.createExplosion(shot.center, C.SUPER_EXPLOSION_RADIUS, {
+        const ok = dim.createExplosion(explosionLocation, C.SUPER_EXPLOSION_RADIUS, {
           breaksBlocks: true,
           causesFire: false,
         });
@@ -733,7 +741,7 @@ async function showMenu(player) {
     form.title("§bОрбитальная пушка");
     form.body(
       statusLines(player).join("\n") +
-        "\n\n§7Режимы: §fЗалп §7(1000 ТНТ в одной точке), §fСверхмощный §7(один огромный взрыв), §fКовёр §7(5000 ТНТ по кругу радиусом " +
+        "\n\n§7Режимы: §fЗалп §7(1000 ТНТ в одной точке), §fСверхмощный §7(цепочка взрывов по площади), §fКовёр §7(2000 ТНТ по кругу радиусом " +
         C.CARPET_RADIUS +
         ")."
     );
@@ -815,8 +823,8 @@ function sendHelp(player) {
     "§7Пульт лежит в инвентаре. Нажми на него (ПКМ на ПК или нажатие на телефоне) — откроется меню.",
     "§7В меню нажми «Огонь», введи X, Y, Z (можно отрицательные) и выбери режим. «Отмена» закрывает меню.",
     "§eЗалп §7— 1000 зажжённых ТНТ появляются в одном блоке по координатам.",
-    "§eСверхмощный §7— один ТНТ и 40 скриптовых взрывов радиусом " + C.SUPER_EXPLOSION_RADIUS + " (около " + Math.round(superTotalEquivalent()) + " обычных ТНТ): один огромный взрыв и воронка.",
-    "§eКовёр §7— 5000 зажжённых ТНТ падают по кругу радиусом " + C.CARPET_RADIUS + " блока вокруг координат.",
+    "§eСверхмощный §7— один ТНТ и " + C.SUPER_EXPLOSIONS + " скриптовых взрывов радиусом " + C.SUPER_EXPLOSION_RADIUS + " по площади (около " + Math.round(superTotalEquivalent()) + " обычных ТНТ): самый сильный режим и воронка.",
+    "§eКовёр §7— 2000 зажжённых ТНТ падают по кругу радиусом " + C.CARPET_RADIUS + " блока вокруг координат.",
     "§7ТНТ появляются порциями по " + C.BATCH_SIZE + " за тик. Пауза между выстрелами — " + C.COOLDOWN_SECONDS + " сек.",
     "§7Дальние координаты: пушка сама загружает чанк через tickingarea и пишет об этом в чат. Нужны читы/права оператора.",
     "§7Если меню не открылось, вводи команды в чат:",

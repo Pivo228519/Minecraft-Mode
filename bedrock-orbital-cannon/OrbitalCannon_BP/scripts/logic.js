@@ -140,3 +140,22 @@ export function explosionTntEquivalent(radius = C.SUPER_EXPLOSION_RADIUS, tntPow
 export function superTotalEquivalent(explosions = C.SUPER_EXPLOSIONS, radius = C.SUPER_EXPLOSION_RADIUS, tntPower = C.TNT_POWER) {
   return explosions * explosionTntEquivalent(radius, tntPower);
 }
+
+// Точка очередного взрыва в режиме «Сверхмощный».
+// Взрывы разнесены по диску, чтобы каждый ломал свежие блоки.
+export function superExplosionLocation(
+  center,
+  index = 0,
+  total = C.SUPER_EXPLOSIONS,
+  craterRadius = C.SUPER_CRATER_RADIUS
+) {
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const angle = index * goldenAngle;
+  const safeTotal = total > 0 ? total : 1;
+  const radius = craterRadius * Math.sqrt((index + 0.5) / safeTotal);
+  return {
+    x: center.x + Math.cos(angle) * radius,
+    y: center.y,
+    z: center.z + Math.sin(angle) * radius,
+  };
+}

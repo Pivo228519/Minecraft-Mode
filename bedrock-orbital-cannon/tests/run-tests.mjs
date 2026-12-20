@@ -106,7 +106,7 @@ await test("логика: ковёр — круг радиуса 32 и равн�
   const { center } = L.blockCenter({ x: 0, y: 64, z: 0 });
   let inner = 0;
   const quadrants = [0, 0, 0, 0];
-  for (let i = 0; i < 5000; i++) {
+  for (let i = 0; i < 2000; i++) {
     const loc = L.carpetLocation(center, C.CARPET_RADIUS, C.CARPET_DROP_HEIGHT);
     const dx = loc.x - center.x;
     const dz = loc.z - center.z;
@@ -117,11 +117,11 @@ await test("логика: ковёр — круг радиуса 32 и равн�
     if (dist <= C.CARPET_RADIUS / 2) inner++;
     quadrants[(dx >= 0 ? 0 : 2) + (dz >= 0 ? 0 : 1)]++;
   }
-  // Половина радиуса = четверть площади: ожидаем ~1250 из 5000.
-  assert.ok(inner > 1100 && inner < 1400, "внутренняя четверть: " + inner);
-  for (const count of quadrants) assert.ok(count > 1100, "квадрант: " + count);
-  assert.equal(L.superTotalEquivalent(), 5000);
-  assert.equal(L.explosionTntEquivalent(20, 4), 125);
+  // Половина радиуса = четверть площади: ожидаем ~500 из 2000.
+  assert.ok(inner > 440 && inner < 560, "внутренняя четверть: " + inner);
+  for (const count of quadrants) assert.ok(count > 440, "квадрант: " + count);
+  assert.equal(L.superTotalEquivalent(), 10368);
+  assert.equal(L.explosionTntEquivalent(C.SUPER_EXPLOSION_RADIUS, 4), 216);
 });
 
 await test("логика: перезарядка", () => {
@@ -365,6 +365,12 @@ await test("меню: неверные координаты отклоняютс
   assert.equal(state.spawned.length, 1, "один ТНТ");
   assert.deepEqual(state.spawned[0].location, { x: -5.5, y: 70.5, z: 10.5 });
   assert.equal(state.explosions.length, C.SUPER_EXPLOSIONS);
+  const superCenter = { x: -5.5, y: 70.5, z: 10.5 };
+  for (const explosion of state.explosions) {
+    assert.equal(explosion.radius, C.SUPER_EXPLOSION_RADIUS);
+    const dist = Math.hypot(explosion.location.x - superCenter.x, explosion.location.z - superCenter.z);
+    assert.ok(dist <= C.SUPER_CRATER_RADIUS + 1e-9, "взрыв вне кратера: " + dist);
+  }
   assert.ok(hasMessage("Режим «Сверхмощный»"));
   assert.ok(hasMessage("X -5.5, Y 70, Z 10.25"));
   advance(700);
@@ -407,7 +413,7 @@ await test("команда fire залп: отрицательные коорд�
 //  «Сверхмощный»
 // ============================================================================
 
-await test("команда fire super: 1 ТНТ и 40 взрывов радиуса 20 в одной точке", () => {
+await test("команда fire super: 1 ТНТ и цепочка взрывов по площади", () => {
   resetWorld();
   const p = addPlayer("super-1", { x: 0, y: 64, z: 0 });
 
@@ -421,20 +427,22 @@ await test("команда fire super: 1 ТНТ и 40 взрывов радиу�
   advance(C.SUPER_START_DELAY_TICKS);
   assert.equal(state.explosions.length, 1);
   advance(C.SUPER_EXPLOSIONS - 1);
-  assert.equal(state.explosions.length, 40);
+  assert.equal(state.explosions.length, C.SUPER_EXPLOSIONS);
   assert.equal(state.spawned.length, 1, "больше одного ТНТ нет");
 
   const explosionTicks = new Set();
+  const superCenter = { x: 50.5, y: 70.5, z: -29.5 };
   for (const explosion of state.explosions) {
-    assert.deepEqual(explosion.location, { x: 50.5, y: 70.5, z: -29.5 });
-    assert.equal(explosion.radius, 20);
+    const dist = Math.hypot(explosion.location.x - superCenter.x, explosion.location.z - superCenter.z);
+    assert.ok(dist <= C.SUPER_CRATER_RADIUS + 1e-9, "взрыв вне кратера: " + dist);
+    assert.equal(explosion.radius, C.SUPER_EXPLOSION_RADIUS);
     assert.equal(explosion.options.breaksBlocks, true);
     assert.equal(explosion.options.causesFire, false);
     explosionTicks.add(explosion.tick);
   }
-  assert.equal(explosionTicks.size, 40, "по одному взрыву за тик");
+  assert.equal(explosionTicks.size, C.SUPER_EXPLOSIONS, "по одному взрыву за тик");
   assert.ok(hasMessage("Режим «Сверхмощный»"));
-  assert.ok(hasMessage("около 5000 обычных ТНТ"));
+  assert.ok(hasMessage("около 10368 обычных ТНТ"));
   assert.ok(hasMessage("X 50, Y 70, Z -30"));
 
   triggerScriptEvent("fire super 1 64 1", p, "oc");
@@ -447,7 +455,7 @@ await test("команда fire super: 1 ТНТ и 40 взрывов радиу�
 //  «Ковёр»
 // ============================================================================
 
-await test("команда fire carpet: 5000 ТНТ по кругу радиуса 32, порциями", () => {
+await test("команда fire carpet: 2000 ТНТ по кругу радиуса 32, порциями", () => {
   resetWorld();
   const p = addPlayer("carpet-1", { x: 0, y: 64, z: 0 });
 
@@ -455,8 +463,8 @@ await test("команда fire carpet: 5000 ТНТ по кругу радиус
   advance(10);
   advance(1);
   assert.equal(state.spawned.length, 200);
-  advance(24);
-  assert.equal(state.spawned.length, 5000);
+  advance(9);
+  assert.equal(state.spawned.length, 2000);
 
   const center = { x: -199.5, y: 64.5, z: 300.5 };
   let inner = 0;
@@ -470,11 +478,11 @@ await test("команда fire carpet: 5000 ТНТ по кругу радиус
     if (distance <= C.CARPET_RADIUS / 2) inner++;
     chunks.add(L.chunkKeyFor(entity.location.x, entity.location.z));
   }
-  assert.ok(inner > 1100 && inner < 1400, "распределение по площади, inner=" + inner);
+  assert.ok(inner > 440 && inner < 560, "распределение по площади, inner=" + inner);
   assert.ok(chunks.size > 10, "ТНТ разбросаны по разным чанкам: " + chunks.size);
 
   const byTick = groupSpawnTicks();
-  assert.equal(byTick.size, 25);
+  assert.equal(byTick.size, 10);
   for (const count of byTick.values()) assert.ok(count <= 200);
   assert.ok(hasMessage("Режим «Ковёр»"));
   assert.ok(hasMessage("X -200, Y 64, Z 300"));
