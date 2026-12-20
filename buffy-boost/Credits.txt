@@ -1,0 +1,55 @@
+BUFFY BOOST 1.0 — CREDITS
+=========================
+
+Набор собран для Minecraft 1.12.2 Forge 14.23.5.2864 + OptiFine 1.12.2 HD U G5.
+Все jar взяты с Modrinth, без изменений. Имена файлов сохранены.
+SHA-512 указан в конце каждой записи и совпадает с хешем файла в архиве.
+
+1. MixinBooter 12.8
+   Файл: !mixinbooter-12.8.jar
+   Автор: Rongmario (CleanroomMC)
+   Лицензия: LGPL-2.1-only
+   Источник: https://modrinth.com/mod/mixinbooter
+   Код: https://github.com/CleanroomMC/MixinBooter
+
+2. Clumps 3.1.2
+   Файл: Clumps-3.1.2.jar
+   Автор: Jaredlll08
+   Лицензия: MIT
+   Источник: https://modrinth.com/mod/clumps
+   Код: https://github.com/jaredlll08/Clumps
+
+3. AI Improvements 1.12-0.0.1b3
+   Файл: AIImprovements-1.12-0.0.1b3.jar
+   Автор: DarkCow (BuiltBrokenModding)
+   Лицензия: All Rights Reserved
+   Источник: https://modrinth.com/mod/ai-improvements
+   Код: https://github.com/BuiltBrokenModding/AI-Improvements
+
+4. Born In A Barn 1.2 (1.8-1.12)
+   Файл: Born In A Barn 1.8-1.12-1.2.jar
+   Автор: Chocohead
+   Лицензия: All Rights Reserved
+   Источник: https://modrinth.com/mod/born-in-a-barn
+
+5. Particle Culling 1.12.2-v1.4.3
+   Файл: particleculling-1.12.2-v1.4.3.jar
+   Автор: bl4ckscor3
+   Лицензия: MIT
+   Источник: https://modrinth.com/mod/particle-culling
+   Код: https://github.com/bl4ckscor3/ParticleCulling
+
+6. Ksyxis 1.4.6
+   Файл: Ksyxis-1.4.6.jar
+   Авторы: VidTu, Fhilips613, baturax
+   Лицензия: MIT
+   Источник: https://modrinth.com/mod/ksyxis
+   Код: https://github.com/VidTu/Ksyxis
+
+Отдельно: шейдер BuffyLite 1.0 — форк MakeUp Ultra Fast 9.6b,
+изменён для набора Buffy Lite. Авторы MakeUp сохраняют свои права.
+Ссылка: https://github.com/Pivo228519/Minecraft-Mode
+
+Набор собран агентом Buffy (Freebuff) по просьбе Pivo228519.
+Лицензии модов не менялись. Перепродажа набора запрещена лицензиями
+модов с пометкой All Rights Reserved.

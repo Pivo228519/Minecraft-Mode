@@ -1,0 +1,57 @@
+BUFFY BOOST 1.0 — АРГУМЕНТЫ JVM ДЛЯ FOLD CRAFT LAUNCHER
+======================================================
+
+Версия Java: 8 (обязательно для Minecraft 1.12.2 Forge).
+Все флаги ниже проверены по документации HotSpot для Java 8.
+
+ВАРИАНТ А — телефон с 6 ГБ ОЗУ (основной):
+------------------------------------------------------
+-Xms1024M -Xmx2048M -XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=40 -XX:G1HeapRegionSize=32M -XX:+ParallelRefProcEnabled -XX:+PerfDisableSharedMem
+
+ВАРИАНТ Б — телефон с 4 ГБ ОЗУ (меньше памяти):
+------------------------------------------------------
+-Xms768M -Xmx1536M -XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=40 -XX:G1HeapRegionSize=16M -XX:+ParallelRefProcEnabled -XX:+PerfDisableSharedMem
+
+Почему так:
+- -Xms1024M -Xmx2048M — старт и потолок кучи. Ровная куча меньше двигает память.
+- -XX:+UseG1GC — сборщик G1. В Java 8 он есть, но не включён по умолчанию.
+- -XX:+UnlockExperimentalVMOptions — в Java 8 G1-флаги G1NewSizePercent и
+  G1HeapRegionSize помечены как экспериментальные. Без этого флага JVM их не примет.
+- -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 — 20% кучи на молодое поколение
+  и 20% запаса: короче паузы при загрузке мира.
+- -XX:MaxGCPauseMillis=40 — ориентир паузы 40 мс вместо 200 мс по умолчанию.
+- -XX:G1HeapRegionSize=32M (16M для варианта Б) — регион по размеру кучи.
+- -XX:+ParallelRefProcEnabled — параллельная обработка ссылок, короче паузы.
+- -XX:+PerfDisableSharedMem — не писать perf-файл на диск, меньше фризов.
+
+Чего НЕ добавлять:
+- -XX:+UseZGC, -XX:+UseShenandoahGC — нет в Java 8.
+- -XX:+AlwaysPreTouch — забирает всю память сразу, на телефоне Android
+  это часто приводит к выгрузке лаунчера системой.
+- -Xmx4G и больше — Android убьёт процесс.
+
+ГДЕ ВПИСАТЬ В FCL:
+1. Настройки (Settings) -> Java / «Настройки Java».
+2. Java-рантайм: выберите Java 8 (jre8 / JAVA 8), не 17 и не 21.
+3. Поле «JVM arguments» / «Аргументы JVM»: вставьте одну строку варианта А или Б.
+4. Память (Memory): поставьте 2048 МБ (или 1536 МБ для варианта Б), если
+   лаунчер не берёт её из -Xmx.
+5. Сохраните и запустите версию с Forge 1.12.2.
+
+Проверка после запуска: в FCL откройте лог, найдите строку с
+"Using G1 GC" и "Xmx2048M". Если флаг не принят, JVM напишет
+"Unrecognized VM option ..." — тогда удалите этот флаг и запустите снова.
+
+НАСТРОЙКИ В ИГРЕ (OptiFine 1.12.2, шейдер BuffyLite 1.0):
+- Render Distance / Прорисовка: 2 чанка.
+- Video Settings -> Performance: Fast Render = OFF (с шейдером несовместимо),
+  Fast Math = ON, Smooth FPS = OFF, Smooth World = OFF, Chunk Updates = 1,
+  Lazy Chunk Loading = ON.
+- Video Settings -> Quality: Clouds = OFF, Trees = Fast, Grass = Fast,
+  Rain & Snow = OFF, Vignette = OFF, Swamp Colors = OFF.
+- Details: Sky = OFF, Sun/Moon = OFF, Stars = OFF, Fog = Fast,
+  Translucent Blocks = Fast, Dropped Items = Fast.
+- Animations: всё выключить, кроме нужного (вода, огонь).
+- Shaders -> BuffyLite 1.0: отражения воды OFF, если нужен максимум FPS.
+- Particles: Minimal.
+- Entity Distance / Дальность сущностей: 50% или меньше.
