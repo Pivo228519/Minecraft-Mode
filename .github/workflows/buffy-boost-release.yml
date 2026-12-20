@@ -1,0 +1,22 @@
+name: Attach Buffy Boost zip to release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/buffy-boost-release.yml
+      - releases/BuffyBoost-1.0.zip
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload BuffyBoost-1.0.zip to tag buffy-boost-1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload buffy-boost-1.0 releases/BuffyBoost-1.0.zip --clobber --repo "$GITHUB_REPOSITORY"
