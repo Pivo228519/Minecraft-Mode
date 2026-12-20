@@ -4,14 +4,14 @@
     "name": "pack.name",
     "description": "pack.description",
     "uuid": "f64fa73a-e16f-4e89-aaed-1908cd7bda9e",
-    "version": [1, 0, 0],
+    "version": [1, 1, 0],
     "min_engine_version": [1, 21, 60]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "eca6bee2-13d4-4a28-abcd-d14c5953e006",
-      "version": [1, 0, 0],
+      "version": [1, 1, 0],
       "description": "Orbital Cannon behaviour pack (item, recipe, data module)"
     },
     {
@@ -19,7 +19,7 @@
       "language": "javascript",
       "entry": "scripts/main.js",
       "uuid": "c672417d-f231-41e0-a892-dd634c265f38",
-      "version": [1, 0, 0],
+      "version": [1, 1, 0],
       "description": "Orbital Cannon script: remote menu, three fire modes, commands and cooldown"
     }
   ],
@@ -34,7 +34,7 @@
     },
     {
       "uuid": "24cab725-2ac6-49df-8dc4-0c7369686d75",
-      "version": [1, 0, 0]
+      "version": [1, 1, 0]
     }
   ],
   "metadata": {

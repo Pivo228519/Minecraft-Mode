@@ -209,7 +209,7 @@ function greetPlayer(player, allowGive) {
   } else {
     lines.push("§eПульт можно скрафтить из 1 блока земли или получить командой §e/scriptevent oc give");
   }
-  lines.push("§7Режимы: §fЗалп §7(5000 ТНТ в одной точке), §fСверхмощный §7(один огромный взрыв), §fКовёр §7(5000 ТНТ по кругу).");
+  lines.push("§7Режимы: §fЗалп §7(1000 ТНТ в одной точке), §fСверхмощный §7(один огромный взрыв), §fКовёр §7(5000 ТНТ по кругу).");
   lines.push("§7Если меню не открылось, введи в чате: §e/scriptevent oc help");
 
   for (const line of lines) {
@@ -733,7 +733,7 @@ async function showMenu(player) {
     form.title("§bОрбитальная пушка");
     form.body(
       statusLines(player).join("\n") +
-        "\n\n§7Режимы: §fЗалп §7(5000 ТНТ в одной точке), §fСверхмощный §7(один огромный взрыв), §fКовёр §7(5000 ТНТ по кругу радиусом " +
+        "\n\n§7Режимы: §fЗалп §7(1000 ТНТ в одной точке), §fСверхмощный §7(один огромный взрыв), §fКовёр §7(5000 ТНТ по кругу радиусом " +
         C.CARPET_RADIUS +
         ")."
     );
@@ -780,7 +780,7 @@ async function showFireMenu(player) {
   const defX = String(Math.floor(loc.x));
   const defY = String(Math.min(C.MAX_Y, Math.max(C.MIN_Y, Math.floor(loc.y))));
   const defZ = String(Math.floor(loc.z));
-  const options = C.MODES.map((mode) => mode.name + " — " + mode.short);
+  const options = C.MODES.map((mode) => mode.label || (mode.name + " — " + mode.short));
 
   const resp = await askForm(player, () => {
     const form = new ModalFormData();
@@ -814,7 +814,7 @@ function sendHelp(player) {
     "§eОрбитальная пушка " + C.ADDON_VERSION + " — как пользоваться:",
     "§7Пульт лежит в инвентаре. Нажми на него (ПКМ на ПК или нажатие на телефоне) — откроется меню.",
     "§7В меню нажми «Огонь», введи X, Y, Z (можно отрицательные) и выбери режим. «Отмена» закрывает меню.",
-    "§eЗалп §7— 5000 зажжённых ТНТ появляются в одном блоке по координатам.",
+    "§eЗалп §7— 1000 зажжённых ТНТ появляются в одном блоке по координатам.",
     "§eСверхмощный §7— один ТНТ и 40 скриптовых взрывов радиусом " + C.SUPER_EXPLOSION_RADIUS + " (около " + Math.round(superTotalEquivalent()) + " обычных ТНТ): один огромный взрыв и воронка.",
     "§eКовёр §7— 5000 зажжённых ТНТ падают по кругу радиусом " + C.CARPET_RADIUS + " блока вокруг координат.",
     "§7ТНТ появляются порциями по " + C.BATCH_SIZE + " за тик. Пауза между выстрелами — " + C.COOLDOWN_SECONDS + " сек.",
