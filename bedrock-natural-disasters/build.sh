@@ -39,9 +39,14 @@ done
 # 3. Иконки паков и иконка предмета
 python3 tools/make_icon.py
 python3 tools/make_remote_icon.py
+python3 tools/make_particle_textures.py
 
 # 4. Проверка, что иконка предмета на месте
 test -f NaturalDisasters_RP/textures/items/nd_disaster_remote.png && echo "Item texture OK"
+for f in NaturalDisasters_RP/particles/*.json; do
+  node -e "JSON.parse(require('fs').readFileSync('$f','utf8')); console.log('JSON OK:', '$f');"
+done
+test -f NaturalDisasters_RP/textures/particle/nd_tornado_funnel.png && echo "Particle textures OK"
 
 # 5. Сборка архива: внутри две папки паков с manifest.json в корне каждой
 OUT="NaturalDisasters.mcaddon"
