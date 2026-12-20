@@ -28,6 +28,39 @@ def clamp(v, a, b):
     return max(a, min(b, v))
 
 
+def _hash(ix, iy, seed=1337):
+    n = ix * 374761393 + iy * 668265263 + seed * 1274126177
+    n = (n ^ (n >> 13)) * 1274126177
+    return (n & 0x7fffffff) / 0x7fffffff
+
+
+def _value_noise(x, y, seed=1337):
+    ix = math.floor(x)
+    iy = math.floor(y)
+    fx = x - ix
+    fy = y - iy
+    ux = fx * fx * (3.0 - 2.0 * fx)
+    uy = fy * fy * (3.0 - 2.0 * fy)
+    a = _hash(ix, iy, seed)
+    b = _hash(ix + 1, iy, seed)
+    c = _hash(ix, iy + 1, seed)
+    d = _hash(ix + 1, iy + 1, seed)
+    return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy
+
+
+def _fbm(x, y, octaves=5, seed=1337):
+    v = 0.0
+    amp = 0.5
+    freq = 1.0
+    total = 0.0
+    for i in range(octaves):
+        v += _value_noise(x * freq, y * freq, seed + i * 97) * amp
+        total += amp
+        amp *= 0.5
+        freq *= 2.0
+    return v / total
+
+
 def tornado_funnel(w=64, h=64):
     rows = []
     for y in range(h):
@@ -62,7 +95,7 @@ def tornado_funnel(w=64, h=64):
     return rows, w, h
 
 
-def meteor_core(w=32, h=32):
+def meteor_core(w=64, h=64):
     rows = []
     cx, cy = w / 2.0, h / 2.0
     for y in range(h):
@@ -70,29 +103,52 @@ def meteor_core(w=32, h=32):
         for x in range(w):
             dx = (x + 0.5 - cx) / (w / 2.0)
             dy = (y + 0.5 - cy) / (h / 2.0)
-            r2 = dx * dx + dy * dy
-            if r2 > 1.0:
+            r = math.hypot(dx, dy)
+            ang = math.atan2(dy, dx)
+            # неровная граница метеорита: смещение радиуса шумом (без периодики)
+            edge_noise = _fbm(ang * 1.3 + 7.0, r * 2.0 + 3.0, octaves=4, seed=2027)
+            shape_r = 0.82 + 0.16 * (edge_noise - 0.5)
+            if r > shape_r + 0.06:
                 row.append((0, 0, 0, 0))
                 continue
-            # камень: тёмно-коричневый
-            base = 0.55 + 0.45 * (1.0 - r2)
-            rr = int(60 + 40 * base)
-            gg = int(40 + 30 * base)
-            bb = int(30 + 20 * base)
-            # трещины (шум)
-            crack = math.sin(x * 1.7 + y * 2.3) * math.cos(x * 0.9 - y * 1.4)
-            if crack > 0.55:
-                # раскалённая трещина
-                glow = (crack - 0.55) / 0.45
-                rr = int(rr + (255 - rr) * glow)
-                gg = int(gg + (140 - gg) * glow)
-                bb = int(bb + (40 - bb) * glow)
-            # яркое ядро
-            if r2 < 0.25:
-                k = 1.0 - r2 / 0.25
-                rr = int(rr + (255 - rr) * k * 0.6)
-                gg = int(gg + (200 - gg) * k * 0.4)
-            a = int(clamp(180 + 75 * (1.0 - r2), 0, 255))
+            # мягкость края
+            edge_soft = clamp((shape_r + 0.06 - r) / 0.12, 0.0, 1.0)
+
+            # камень: разные тёмные оттенки серого
+            stone = _fbm(x * 0.11 + 1.7, y * 0.11 + 9.3, octaves=5, seed=4011)
+            base_gray = 28 + int(42 * stone)   # 28..70
+            # лёгкий коричневатый оттенок
+            rr = base_gray + int(6 * (1.0 - stone))
+            gg = base_gray
+            bb = base_gray - int(4 * stone)
+
+            # трещины: тонкие тёмные линии (ridge-шум)
+            crack_n = _fbm(x * 0.18 + 5.0, y * 0.18 - 2.0, octaves=4, seed=7717)
+            ridge = 1.0 - abs(2.0 * crack_n - 1.0)
+            ridge = ridge * ridge * ridge
+            if ridge > 0.72:
+                dark = (ridge - 0.72) / 0.28
+                dark = clamp(dark, 0.0, 1.0)
+                rr = int(rr * (1.0 - 0.85 * dark))
+                gg = int(gg * (1.0 - 0.85 * dark))
+                bb = int(bb * (1.0 - 0.85 * dark))
+
+            # редкие раскалённые оранжевые прожилки
+            vein_n = _fbm(x * 0.09 - 3.0, y * 0.09 + 4.0, octaves=3, seed=9001)
+            if vein_n > 0.86:
+                vg = (vein_n - 0.86) / 0.14
+                vg = clamp(vg, 0.0, 1.0)
+                rr = int(rr + (255 - rr) * vg * 0.9)
+                gg = int(gg + (150 - gg) * vg * 0.7)
+                bb = int(bb + (40 - bb) * vg * 0.3)
+
+            # центр чуть ярче/горячее
+            if r < 0.35:
+                k = 1.0 - r / 0.35
+                rr = int(rr + (220 - rr) * k * 0.35)
+                gg = int(gg + (120 - gg) * k * 0.25)
+
+            a = int(clamp((180 + 75 * (1.0 - r)) * edge_soft, 0, 255))
             row.append((rr, gg, bb, a))
         rows.append(row)
     return rows, w, h
@@ -103,21 +159,58 @@ def meteor_trail(w=32, h=32):
     for y in range(h):
         row = []
         for x in range(w):
-            # хвост тянется вниз: ярче сверху
+            # хвост тянется вниз: ярче сверху (ближе к метеориту)
             t = 1.0 - y / (h - 1)
             cx = w / 2.0
-            dx = abs(x + 0.5 - cx) / (w / 2.0)
-            # конус хвоста
-            width = 0.35 + 0.65 * t
-            if dx > width:
+            dx = (x + 0.5 - cx) / (w / 2.0)
+            # конус хвоста, шире внизу
+            width = 0.30 + 0.70 * (1.0 - t)
+            adx = abs(dx)
+            if adx > width:
                 row.append((0, 0, 0, 0))
                 continue
-            dens = (1.0 - dx / max(0.01, width)) * t
-            # цвет: жёлто-оранжево-красный
-            rr = int(255 * dens + 40 * (1 - dens))
-            gg = int(180 * dens * dens + 60 * (1 - dens))
-            bb = int(60 * dens * dens)
-            a = int(clamp(dens * 230, 0, 240))
+            # шум для языков пламени (непериодичный)
+            flame = _fbm(x * 0.25 + 2.0, y * 0.22 - 1.0, octaves=4, seed=5531)
+            dens = (1.0 - adx / max(0.01, width)) * (0.4 + 0.6 * t) * (0.7 + 0.3 * flame)
+            dens = clamp(dens, 0.0, 1.0)
+            # цвет: бело-жёлтое ядро -> оранжевый -> красный по краям
+            if dens > 0.75:
+                rr, gg, bb = 255, 240, 180
+            elif dens > 0.45:
+                rr = int(255)
+                gg = int(150 + 90 * ((dens - 0.45) / 0.30))
+                bb = int(30 + 40 * ((dens - 0.45) / 0.30))
+            else:
+                rr = int(200 + 55 * (dens / 0.45))
+                gg = int(60 + 90 * (dens / 0.45))
+                bb = int(20 + 10 * (dens / 0.45))
+            a = int(clamp(dens * 235, 0, 245))
+            row.append((rr, gg, bb, a))
+        rows.append(row)
+    return rows, w, h
+
+
+def meteor_smoke(w=32, h=32):
+    rows = []
+    cx, cy = w / 2.0, h / 2.0
+    for y in range(h):
+        row = []
+        for x in range(w):
+            dx = (x + 0.5 - cx) / (w / 2.0)
+            dy = (y + 0.5 - cy) / (h / 2.0)
+            r = math.hypot(dx, dy)
+            if r > 1.0:
+                row.append((0, 0, 0, 0))
+                continue
+            n = _fbm(x * 0.13 + 4.0, y * 0.13 - 6.0, octaves=4, seed=3313)
+            dens = (1.0 - r) * (0.35 + 0.65 * n)
+            dens = clamp(dens, 0.0, 1.0)
+            # мягкий серый дым
+            g = int(120 + 60 * dens)
+            rr = g - 10
+            gg = g
+            bb = g + 5
+            a = int(clamp(dens * 150, 0, 170))
             row.append((rr, gg, bb, a))
         rows.append(row)
     return rows, w, h
@@ -216,6 +309,7 @@ def main():
         ("nd_tornado_funnel.png", tornado_funnel()),
         ("nd_meteor_core.png", meteor_core()),
         ("nd_meteor_trail.png", meteor_trail()),
+        ("nd_meteor_smoke.png", meteor_smoke()),
         ("nd_cyclone_wind.png", cyclone_wind()),
         ("nd_lightning.png", lightning()),
         ("nd_dust.png", dust()),

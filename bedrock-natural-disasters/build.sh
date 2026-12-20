@@ -47,6 +47,7 @@ for f in NaturalDisasters_RP/particles/*.json; do
   node -e "JSON.parse(require('fs').readFileSync('$f','utf8')); console.log('JSON OK:', '$f');"
 done
 test -f NaturalDisasters_RP/textures/particle/nd_tornado_funnel.png && echo "Particle textures OK"
+for f in NaturalDisasters_RP/textures/particle/nd_meteor_core.png NaturalDisasters_RP/textures/particle/nd_meteor_trail.png NaturalDisasters_RP/textures/particle/nd_meteor_smoke.png; do test -f "$f" && echo "OK: $f"; done
 
 # 5. Сборка архива: внутри две папки паков с manifest.json в корне каждой
 OUT="NaturalDisasters.mcaddon"

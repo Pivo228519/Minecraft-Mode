@@ -1,5 +1,5 @@
 // ============================================================================
-//  NATURAL DISASTERS 1.1 — главный скрипт (Bedrock Script API)
+//  NATURAL DISASTERS 1.3 — главный скрипт (Bedrock Script API)
 // ----------------------------------------------------------------------------
 //  Модули: @minecraft/server 1.17.0 и @minecraft/server-ui 1.3.0 (стабильные,
 //  без экспериментов и Beta APIs).
@@ -851,22 +851,24 @@ function tickMeteorShower() {
     f.t++;
     const k = f.t / f.total;
     const y = f.endY + (f.startY - f.endY) * (1 - k);
-    // раскалённое ядро метеорита
+    // раскалённое ядро метеорита (тёмный камень с трещинами)
     particle(dim, "nd:meteor_core", { x: f.x, y: y, z: f.z });
-    // огненный хвост
-    for (let h = 0; h < 4; h++) {
+    // огненный шлейф: слои частиц огня + дыма вдоль траектории падения
+    // (хвост тянется вверх, так как метеорит летит вниз)
+    for (let h = 0; h < 7; h++) {
       particle(dim, "nd:meteor_trail", {
-        x: f.x + rand(-0.25, 0.25),
-        y: y + 0.5 + h * 0.35,
-        z: f.z + rand(-0.25, 0.25),
+        x: f.x + rand(-0.3, 0.3),
+        y: y + 0.6 + h * 0.45,
+        z: f.z + rand(-0.3, 0.3),
       });
     }
-    // дым
-    particle(dim, "nd:dust", {
-      x: f.x + rand(-0.4, 0.4),
-      y: y + 0.6,
-      z: f.z + rand(-0.4, 0.4),
-    });
+    for (let s = 0; s < 4; s++) {
+      particle(dim, "nd:meteor_smoke", {
+        x: f.x + rand(-0.5, 0.5),
+        y: y + 1.0 + s * 0.6,
+        z: f.z + rand(-0.5, 0.5),
+      });
+    }
     if (S.tick % 2 === 0) {
       sound("mob.ghast.fireball", { x: f.x, y: y, z: f.z }, 0.8, 1.4);
     }
@@ -1798,4 +1800,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 1.2: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 1.3: " + DISASTER_IDS.join(", "));
