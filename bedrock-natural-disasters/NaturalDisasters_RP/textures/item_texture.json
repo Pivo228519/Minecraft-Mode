@@ -1,0 +1,9 @@
+{
+  "resource_pack_name": "natural_disasters",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "nd_disaster_remote": {
+      "textures": "textures/items/nd_disaster_remote"
+    }
+  }
+}
