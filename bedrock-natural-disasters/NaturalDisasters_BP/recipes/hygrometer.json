@@ -1,0 +1,15 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:recipe_shaped": {
+    "description": { "identifier": "nd:hygrometer_recipe" },
+    "tags": ["crafting_table"],
+    "pattern": [" W ", "RGR", " I "],
+    "key": {
+      "W": { "item": "minecraft:white_wool" },
+      "R": { "item": "minecraft:redstone" },
+      "G": { "item": "minecraft:glass" },
+      "I": { "item": "minecraft:iron_ingot" }
+    },
+    "result": { "item": "nd:hygrometer" }
+  }
+}

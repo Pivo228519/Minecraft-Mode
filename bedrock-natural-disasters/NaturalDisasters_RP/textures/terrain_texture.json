@@ -1,0 +1,8 @@
+{
+  "resource_pack_name": "natural_disasters",
+  "texture_name": "atlas.terrain",
+  "texture_data": {
+    "nd_weather_radar": { "textures": "textures/blocks/nd_weather_radar" },
+    "nd_anemometer": { "textures": "textures/blocks/nd_anemometer" }
+  }
+}

@@ -127,3 +127,18 @@ export const EARTHQUAKE_DURATION_SECONDS = 30;      // сколько длитс
 export const EARTHQUAKE_RADIUS = 24;                // радиус трещин вокруг игрока
 export const EARTHQUAKE_BREAKS_PER_SECOND = 4;      // сколько блоков земли трескается в секунду
 export const EARTHQUAKE_SHOVE = 0.28;               // сила толчка существ
+
+// ===== ШКВАЛ =====
+export const SQUALL_ENABLED = true;
+export const SQUALL_WEIGHT = 3;
+export const SQUALL_DURATION_SECONDS = 60;
+export const SQUALL_WIND_STRENGTH = 0.12;
+
+// ===== СУПЕРЯЧЕЙКА =====
+export const SUPERCELL_ENABLED = true;
+export const SUPERCELL_WEIGHT = 2;
+export const SUPERCELL_DURATION_SECONDS = 240;
+
+// ===== АТМОСФЕРА / СИМУЛЯЦИЯ ПОГОДЫ =====
+export const ATMOSPHERE_UPDATE_TICKS = 20;
+export const STORM_SPAWN_CHANCE = 0.08;

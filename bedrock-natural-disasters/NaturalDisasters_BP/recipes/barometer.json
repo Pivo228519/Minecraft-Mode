@@ -1,0 +1,14 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:recipe_shaped": {
+    "description": { "identifier": "nd:barometer_recipe" },
+    "tags": ["crafting_table"],
+    "pattern": [" G ", "IRI", " I "],
+    "key": {
+      "G": { "item": "minecraft:glass" },
+      "I": { "item": "minecraft:iron_ingot" },
+      "R": { "item": "minecraft:redstone" }
+    },
+    "result": { "item": "nd:barometer" }
+  }
+}

@@ -2,8 +2,11 @@
   "resource_pack_name": "natural_disasters",
   "texture_name": "atlas.items",
   "texture_data": {
-    "nd_disaster_remote": {
-      "textures": "textures/items/nd_disaster_remote"
-    }
+    "nd_disaster_remote": { "textures": "textures/items/nd_disaster_remote" },
+    "nd_weather_radar": { "textures": "textures/items/nd_weather_radar" },
+    "nd_anemometer": { "textures": "textures/items/nd_anemometer" },
+    "nd_barometer": { "textures": "textures/items/nd_barometer" },
+    "nd_thermometer": { "textures": "textures/items/nd_thermometer" },
+    "nd_hygrometer": { "textures": "textures/items/nd_hygrometer" }
   }
 }

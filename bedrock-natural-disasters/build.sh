@@ -40,9 +40,11 @@ done
 python3 tools/make_icon.py
 python3 tools/make_remote_icon.py
 python3 tools/make_particle_textures.py
+python3 tools/make_instrument_icons.py
 
 # 4. Проверка, что иконка предмета на месте
 test -f NaturalDisasters_RP/textures/items/nd_disaster_remote.png && echo "Item texture OK"
+for f in nd_weather_radar nd_anemometer nd_barometer nd_thermometer nd_hygrometer; do test -f NaturalDisasters_RP/textures/items/$f.png && echo "OK: $f"; done
 for f in NaturalDisasters_RP/particles/*.json; do
   node -e "JSON.parse(require('fs').readFileSync('$f','utf8')); console.log('JSON OK:', '$f');"
 done

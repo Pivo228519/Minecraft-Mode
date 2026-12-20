@@ -1,0 +1,14 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:recipe_shaped": {
+    "description": { "identifier": "nd:weather_radar_recipe" },
+    "tags": ["crafting_table"],
+    "pattern": ["IRI", "RGR", "IRI"],
+    "key": {
+      "I": { "item": "minecraft:iron_ingot" },
+      "R": { "item": "minecraft:redstone" },
+      "G": { "item": "minecraft:glass" }
+    },
+    "result": { "item": "nd:weather_radar" }
+  }
+}
