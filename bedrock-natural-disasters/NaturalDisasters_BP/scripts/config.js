@@ -69,7 +69,7 @@ export const TORNADO_SLOW_FALLING = true;   // давать медленное �
 
 export const CYCLONE_ENABLED = true;              // включить циклон
 export const CYCLONE_WEIGHT = 3;                  // шанс выбора
-export const CYCLONE_DURATION_SECONDS = 150;      // сколько длится циклон
+export const CYCLONE_DURATION_SECONDS = 300;      // сколько длится циклон
 export const CYCLONE_WIND_RADIUS = 40;            // радиус, где ветер толкает существ
 export const CYCLONE_WIND_STRENGTH = 0.05;        // сила обычного ветра (за каждые 2 тика)
 export const CYCLONE_GUST_STRENGTH = 0.11;        // сила порыва ветра (за каждые 2 тика)
@@ -80,6 +80,17 @@ export const CYCLONE_LIGHTNING_INTERVAL_MIN_SECONDS = 4; // молнии: пау
 export const CYCLONE_LIGHTNING_INTERVAL_MAX_SECONDS = 9; // молнии: пауза до
 export const CYCLONE_LIGHTNING_RADIUS_MIN = 8;    // молния бьёт от игрока не ближе
 export const CYCLONE_LIGHTNING_RADIUS_MAX = 32;   // и не дальше
+
+// Аномальный циклон 2.0: преследование игрока и вложенные торнадо.
+export const CYCLONE_MOVE_SPEED = 0.18;           // скорость смещения эпицентра циклона (блоков за тик)
+export const CYCLONE_TORNADO_COUNT_MIN = 2;        // минимум торнадо внутри циклона
+export const CYCLONE_TORNADO_COUNT_MAX = 4;        // максимум торнадо внутри циклона
+export const CYCLONE_TORNADO_SPAWN_RADIUS = 12;   // радиус появления торнадо вокруг эпицентра
+export const CYCLONE_METEORS_ENABLED = true;       // метеориты во время циклона
+export const CYCLONE_INTENSITY_DAY_SCALE = 0.12;  // рост интенсивности за игровой день
+export const CYCLONE_INTENSITY_NIGHT_BONUS = 0.35; // бонус ночью
+export const CYCLONE_INTENSITY_MAX = 3.0;          // верхний предел интенсивности
+export const CYCLONE_SCREEN_DARKNESS_TICKS = 80;   // длительность тревожного экранный эффекта
 
 // ===== СИЛЬНЫЙ ЛИВЕНЬ С ГРОЗАМИ =====
 // Долгая гроза: тёмное небо, ливень и частые молнии рядом с игроком.

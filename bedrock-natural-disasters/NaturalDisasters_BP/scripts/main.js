@@ -1,5 +1,5 @@
 // ============================================================================
-//  NATURAL DISASTERS 1.3 — главный скрипт (Bedrock Script API)
+//  NATURAL DISASTERS 2.0 — главный скрипт (Bedrock Script API)
 // ----------------------------------------------------------------------------
 //  Модули: @minecraft/server 1.17.0 и @minecraft/server-ui 1.3.0 (стабильные,
 //  без экспериментов и Beta APIs).
@@ -18,7 +18,7 @@
 //  Все числа и параметры силы — в файле config.js рядом с этим файлом.
 // ============================================================================
 
-import { world, system, WeatherType, EntityDamageCause, ItemStack } from "@minecraft/server";
+import { world, system, WeatherType, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import * as C from "./config.js";
 
@@ -391,7 +391,7 @@ const S = {
   current: null, // id активного бедствия
   timer: 0, // тиков до конца предупреждения или бедствия
   nextTick: null, // тик, когда случится следующее автоматическое бедствие
-  tornado: null,
+  tornadoes: [],
   cyclone: null,
   meteor: null,
   quake: null,
@@ -433,38 +433,52 @@ function compassDir(dx, dz) {
   return (dz < 0 ? "к северо-" : "к юго-") + (dx > 0 ? "востоку" : "западу");
 }
 
-function startTornado(preferred) {
+function makeTornado(preferred, cx, cz) {
   const dim = overworld();
   const players = overworldPlayers();
   let player = null;
   if (preferred && players.indexOf(preferred) >= 0) player = preferred;
   if (!player) player = pick(players);
-  if (!player) return;
+  if (!player) return null;
   const angle = Math.random() * TAU;
+  const baseX = cx === undefined ? player.location.x : cx;
+  const baseZ = cz === undefined ? player.location.z : cz;
   // При ручном запуске воронка появляется ближе, чтобы её было видно сразу.
   const dist = preferred ? Math.min(C.TORNADO_START_DISTANCE, 18) : C.TORNADO_START_DISTANCE;
-  const x = Math.floor(player.location.x + Math.sin(angle) * dist);
-  const z = Math.floor(player.location.z + Math.cos(angle) * dist);
+  const r = preferred ? Math.min(dist, C.CYCLONE_TORNADO_SPAWN_RADIUS || 12) : (cx === undefined ? dist : rand(4, C.CYCLONE_TORNADO_SPAWN_RADIUS || 12));
+  const x = Math.floor(baseX + Math.sin(angle) * r);
+  const z = Math.floor(baseZ + Math.cos(angle) * r);
   const gy = topY(dim, x, z);
-  S.tornado = {
+  return {
     x: x + 0.5,
     z: z + 0.5,
     y: (gy === undefined ? player.location.y : gy) + 1,
     // летит сначала в сторону игрока
     angle: angle + Math.PI,
+    life: 0,
   };
-  msg(
-    "§cТорнадо появилось " +
-      compassDir(x - player.location.x, z - player.location.z) +
-      " от тебя, примерно в " +
-      Math.round(dist) +
-      " блоках."
-  );
 }
 
-function tickTornado() {
-  const t = S.tornado;
+function startTornado(preferred, cx, cz) {
+  const t = makeTornado(preferred, cx, cz);
   if (!t) return;
+  S.tornadoes.push(t);
+  const players = overworldPlayers();
+  let player = preferred && players.indexOf(preferred) >= 0 ? preferred : pick(players);
+  if (player) {
+    msg(
+      "§cТорнадо появилось " +
+        compassDir(t.x - player.location.x, t.z - player.location.z) +
+        " от тебя, примерно в " +
+        Math.round(Math.hypot(t.x - player.location.x, t.z - player.location.z)) +
+        " блоках."
+    );
+  }
+}
+
+function tickTornadoes() {
+  // тикаем все активные торнадо (ручные и внутри циклона)
+  for (const t of S.tornadoes.slice()) {
   const dim = overworld();
 
   // --- поворот к ближайшему игроку ---
@@ -564,7 +578,7 @@ function tickTornado() {
     }
     if (hurtNow && k > 0.35) {
       try {
-        e.applyDamage(C.TORNADO_DAMAGE, { cause: EntityDamageCause.contact });
+        e.applyDamage(C.TORNADO_DAMAGE);
       } catch (err) {
         // сущность защищена от урона — пропускаем
       }
@@ -605,26 +619,81 @@ function tickTornado() {
   if (S.tick % 10 === 0) {
     sound("mob.enderdragon.flap", { x: t.x, y: t.y + 4, z: t.z }, 1.6, 0.45);
   }
+  } // конец цикла по всем торнадо
 }
 
 function endTornado() {
-  S.tornado = null;
+  S.tornadoes = [];
 }
 
 // ============================================================================
 //  АНОМАЛЬНЫЙ ЦИКЛОН / УРАГАН
 // ============================================================================
 
-function startCyclone() {
-  setWeather(WeatherType.Thunder, Math.max(200, S.timer + 100));
+function cycloneIntensity() {
+  let day = 0;
+  try {
+    day = Math.floor(world.getTime() / 24000);
+  } catch (e) {
+    day = Math.floor(S.tick / 24000);
+  }
+  const sessionDays = Math.floor(S.tick / 24000);
+  const tod = timeOfDay();
+  const night = tod >= 13000 && tod <= 23000;
+  let value = 1 + day * C.CYCLONE_INTENSITY_DAY_SCALE + sessionDays * 0.05;
+  if (night) value += C.CYCLONE_INTENSITY_NIGHT_BONUS;
+  return clamp(value, 1, C.CYCLONE_INTENSITY_MAX);
+}
+
+function timeOfDay() {
+  try {
+    return world.getTimeOfDay();
+  } catch (e) {
+    return 0;
+  }
+}
+
+function startCyclone(preferred) {
+  const players = overworldPlayers();
+  let player = preferred && players.indexOf(preferred) >= 0 ? preferred : pick(players);
+  const cx = player ? player.location.x : 0;
+  const cz = player ? player.location.z : 0;
+  setWeather(WeatherType.Thunder, Math.max(200, (S.timer || 300) + 100));
   S.cyclone = {
+    x: cx,
+    z: cz,
     angle: Math.random() * TAU,
     gustEndTick: 0,
     nextGustTick: S.tick + randInt(5, 10) * 20,
     nextLightningTick: S.tick + 60,
     nextWeatherTick: S.tick + 100,
+    nextMeteorTick: S.tick + 40,
     leafBudget: 0,
+    tornadoTarget: C.CYCLONE_TORNADO_COUNT_MIN,
+    effectTick: S.tick + C.CYCLONE_SCREEN_DARKNESS_TICKS,
   };
+  // тревожный экранный эффект и уведомление
+  for (const p of players) {
+    title(p, "§9Аномальный циклон", "§cПриближается! Прячься или беги", 80);
+    try {
+      p.addEffect("darkness", C.CYCLONE_SCREEN_DARKNESS_TICKS, { amplifier: 0, showParticles: false });
+    } catch (e) {
+      // эффект недоступен — пропускаем
+    }
+    try {
+      p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.7 });
+    } catch (e) {
+      // пропускаем
+    }
+  }
+  msg("§9Аномальный циклон приближается! Он движется за игроком и несёт торнадо и метеориты.");
+  sound("ambient.weather.thunder", { x: cx, y: 64, z: cz }, 1.2, 0.6);
+  // запускаем метеориты как часть катастрофы
+  if (C.CYCLONE_METEORS_ENABLED && C.METEOR_ENABLED && isEnabled("meteor") && !S.meteor) {
+    startMeteorShower();
+  }
+  // создаём 2-4 торнадо внутри циклона
+  maintainCycloneTornadoes();
 }
 
 // Молния рядом со случайным игроком.
@@ -673,12 +742,51 @@ function breakCycloneBlock(dim, player, radius) {
   return false;
 }
 
+function maintainCycloneTornadoes() {
+  const c = S.cyclone;
+  if (!c) return;
+  const intensity = cycloneIntensity();
+  const target = clamp(Math.round(C.CYCLONE_TORNADO_COUNT_MIN + (intensity - 1)), C.CYCLONE_TORNADO_COUNT_MIN, C.CYCLONE_TORNADO_COUNT_MAX);
+  c.tornadoTarget = target;
+  // убираем устаревшие ссылки (торнадо живут, пока их не уберёт конец циклона)
+  while (S.tornadoes.length < target) {
+    const t = makeTornado(null, c.x, c.z);
+    if (!t) break;
+    S.tornadoes.push(t);
+  }
+}
+
 function tickCyclone() {
   const c = S.cyclone;
   if (!c) return;
   const dim = overworld();
   const players = overworldPlayers();
   if (players.length === 0) return;
+
+  const intensity = cycloneIntensity();
+
+  // --- эпицентр циклона преследует игрока ---
+  let targetPlayer = null;
+  let best = Infinity;
+  for (const p of players) {
+    const dx = p.location.x - c.x;
+    const dz = p.location.z - c.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < best) {
+      best = d2;
+      targetPlayer = p;
+    }
+  }
+  if (targetPlayer) {
+    const dx = targetPlayer.location.x - c.x;
+    const dz = targetPlayer.location.z - c.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist > 0.5) {
+      const speed = C.CYCLONE_MOVE_SPEED * intensity;
+      c.x += (dx / dist) * Math.min(speed, dist);
+      c.z += (dz / dist) * Math.min(speed, dist);
+    }
+  }
 
   // ветер медленно меняет направление
   c.angle += (Math.random() - 0.5) * 0.02;
@@ -692,7 +800,7 @@ function tickCyclone() {
     for (const p of players) actionbar(p, "§bПорыв ветра!");
   }
   const gusting = S.tick < c.gustEndTick;
-  const strength = gusting ? C.CYCLONE_GUST_STRENGTH : C.CYCLONE_WIND_STRENGTH;
+  const strength = (gusting ? C.CYCLONE_GUST_STRENGTH : C.CYCLONE_WIND_STRENGTH) * intensity;
 
   // --- ветер толкает игрока и мобов (каждые 2 тика) ---
   if (S.tick % 2 === 0) {
@@ -700,7 +808,7 @@ function tickCyclone() {
       let entities = [];
       try {
         entities = dim.getEntities({
-          location: p.location,
+          location: { x: c.x, y: p.location.y, z: c.z },
           maxDistance: C.CYCLONE_WIND_RADIUS,
           excludeTypes: ["minecraft:item", "minecraft:xp_orb"],
         });
@@ -719,28 +827,54 @@ function tickCyclone() {
   // --- тёмное небо, ливень и гром (погода «Thunder») ---
   if (S.tick >= c.nextWeatherTick) {
     c.nextWeatherTick = S.tick + 100;
-    setWeather(WeatherType.Thunder, Math.max(200, S.timer + 100));
+    setWeather(WeatherType.Thunder, Math.max(200, (S.timer || 300) + 100));
   }
 
-  // --- молнии ---
+  // --- молнии (чаще ночью и с ростом интенсивности) ---
   if (S.tick >= c.nextLightningTick) {
-    c.nextLightningTick =
-      S.tick +
-      randInt(C.CYCLONE_LIGHTNING_INTERVAL_MIN_SECONDS, C.CYCLONE_LIGHTNING_INTERVAL_MAX_SECONDS) * 20;
+    const minSec = Math.max(2, Math.round(C.CYCLONE_LIGHTNING_INTERVAL_MIN_SECONDS / intensity));
+    const maxSec = Math.max(minSec + 1, Math.round(C.CYCLONE_LIGHTNING_INTERVAL_MAX_SECONDS / intensity));
+    c.nextLightningTick = S.tick + randInt(minSec, maxSec) * 20;
     strikeLightning(players, C.CYCLONE_LIGHTNING_RADIUS_MIN, C.CYCLONE_LIGHTNING_RADIUS_MAX);
   }
 
   // --- ветер срывает листву и траву ---
-  c.leafBudget += (C.CYCLONE_LEAVES_PER_SECOND * players.length) / 20;
+  c.leafBudget += (C.CYCLONE_LEAVES_PER_SECOND * players.length * intensity) / 20;
   let guard = 0;
-  while (c.leafBudget >= 1 && guard < 6) {
+  while (c.leafBudget >= 1 && guard < 8) {
     c.leafBudget -= 1;
     guard++;
     breakCycloneBlock(dim, pick(players), C.CYCLONE_LEAVES_RADIUS);
   }
-  if (c.leafBudget > 10) c.leafBudget = 10;
+  if (c.leafBudget > 16) c.leafBudget = 16;
 
-  // --- частицы и звук ---
+  // --- поддерживаем 2-4 торнадо внутри циклона ---
+  maintainCycloneTornadoes();
+  // тикаем торнадо
+  tickTornadoes();
+
+  // --- метеориты во время циклона ---
+  if (S.meteor) {
+    // масштабируем интервал метеоритов через monkey? tickMeteorShower uses C; adjust nextSpawnTick when needed is hard; instead call as is.
+    tickMeteorShower();
+  }
+
+  // --- частицы крутящихся облаков/воронок вокруг эпицентра ---
+  if (S.tick % 2 === 0) {
+    const baseAngle = (S.tick * 0.08 * intensity) % TAU;
+    for (let ring = 0; ring < 3; ring++) {
+      const r = 4 + ring * 5;
+      const y = (players[0] ? players[0].location.y : 64) + 2 + ring * 2;
+      for (let i = 0; i < 4; i++) {
+        const a = baseAngle + (i / 4) * TAU + ring * 0.7;
+        particle(dim, "nd:cyclone_wind", {
+          x: c.x + Math.cos(a) * r,
+          y: y,
+          z: c.z + Math.sin(a) * r,
+        });
+      }
+    }
+  }
   if (S.tick % 3 === 0) {
     for (const p of players) {
       const a = Math.random() * TAU;
@@ -767,6 +901,9 @@ function tickCyclone() {
 }
 
 function endCyclone() {
+  // останавливаем вложенные торнадо и метеориты
+  S.tornadoes = [];
+  if (S.meteor) endMeteorShower();
   S.cyclone = null;
   clearWeather();
 }
@@ -824,7 +961,9 @@ function tickMeteorShower() {
 
   // --- запускаем новый метеорит ---
   if (S.tick >= m.nextSpawnTick && m.list.length < 5) {
-    m.nextSpawnTick = S.tick + Math.round(C.METEOR_INTERVAL_SECONDS * 20);
+    const intensity = S.cyclone ? cycloneIntensity() : 1;
+    const intervalTicks = Math.max(30, Math.round((C.METEOR_INTERVAL_SECONDS * 20) / intensity));
+    m.nextSpawnTick = S.tick + intervalTicks;
     const p = pick(players);
     const a = Math.random() * TAU;
     const r = rand(C.METEOR_RADIUS_MIN, C.METEOR_RADIUS_MAX);
@@ -1045,7 +1184,7 @@ const DISASTERS = {
     weight: () => C.TORNADO_WEIGHT,
     duration: () => C.TORNADO_DURATION_SECONDS,
     startFn: startTornado,
-    tickFn: tickTornado,
+    tickFn: tickTornadoes,
     endFn: endTornado,
   },
   cyclone: {
@@ -1126,6 +1265,11 @@ function scheduleNext() {
     S.nextTick = null;
     return;
   }
+  // Аномальный циклон возвращается быстро: мир живёт в катастрофе.
+  if (isEnabled("cyclone")) {
+    S.nextTick = S.tick + randInt(60, 180) * 20;
+    return;
+  }
   const minD = Math.max(1, Math.round(C.DAYS_BETWEEN_MIN));
   const maxD = Math.max(minD, Math.round(C.DAYS_BETWEEN_MAX));
   S.nextTick = S.tick + randInt(minD, maxD) * 24000;
@@ -1174,7 +1318,7 @@ function endDisaster() {
   S.state = "idle";
   S.current = null;
   S.timer = 0;
-  S.tornado = null;
+  S.tornadoes = [];
   S.cyclone = null;
   S.meteor = null;
   S.quake = null;
@@ -1194,7 +1338,7 @@ function stopCurrent(announce) {
   S.state = "idle";
   S.current = null;
   S.timer = 0;
-  S.tornado = null;
+  S.tornadoes = [];
   S.cyclone = null;
   S.meteor = null;
   S.quake = null;
@@ -1253,8 +1397,8 @@ function schedulerTick() {
   if (players.length === 0) return;
   if (S.nextTick === null) S.nextTick = S.tick + firstDelayTicks();
   if (S.tick < S.nextTick) return;
-  if (world.getTimeOfDay() < C.DAY_START_TICK) return;
-  const id = chooseDisaster();
+  // Приоритет — аномальный циклон, он преследует игрока.
+  let id = isEnabled("cyclone") ? "cyclone" : chooseDisaster();
   if (!id) return;
   startWarning(id);
 }
@@ -1800,4 +1944,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 1.3: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.0: " + DISASTER_IDS.join(", "));
