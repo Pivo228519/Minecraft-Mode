@@ -1,0 +1,5 @@
+pack.name=Орбитальная пушка
+pack.description=Пульт орбитальной пушки: три режима обстрела, порционный спавн ТНТ и команды /scriptevent oc.
+item.oc:orbital_remote=Пульт орбитальной пушки
+item.oc:orbital_remote.name=Пульт орбитальной пушки
+recipe.oc:orbital_remote_from_dirt=Пульт орбитальной пушки (1 блок земли)
