@@ -97,13 +97,13 @@ export const THUNDERSTORM_LIGHTNING_RADIUS_MAX = 28; // и не дальше
 // С неба падают пылающие метеориты и взрываются рядом с игроком.
 
 export const METEOR_ENABLED = true;           // включить метеориты
-export const METEOR_WEIGHT = 2;               // шанс выбора
+export const METEOR_WEIGHT = 6;               // шанс выбора (увеличен: метеориты падают чаще)
 export const METEOR_DURATION_SECONDS = 70;    // сколько длится метеоритный дождь
-export const METEOR_INTERVAL_SECONDS = 6;     // пауза между метеоритами
+export const METEOR_INTERVAL_SECONDS = 3;     // пауза между метеоритами (чаще)
 export const METEOR_RADIUS_MIN = 8;           // метеорит падает от игрока не ближе
 export const METEOR_RADIUS_MAX = 26;          // и не дальше
-export const METEOR_FALL_TICKS = 30;          // время падения (20 тиков = 1 сек)
-export const METEOR_EXPLOSION_RADIUS = 3;     // радиус взрыва
+export const METEOR_FALL_TICKS = 25;          // время падения (быстрее)
+export const METEOR_EXPLOSION_RADIUS = 9;     // радиус взрыва (в 3 раза больше)
 export const METEOR_BREAK_BLOCKS = true;      // взрыв ломает блоки
 export const METEOR_FIRE = true;              // взрыв поджигает блоки
 

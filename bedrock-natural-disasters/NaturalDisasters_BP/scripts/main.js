@@ -507,7 +507,7 @@ function tickTornado() {
     try {
       b.setType("minecraft:air");
       if (Math.random() < 0.6) {
-        particle(dim, "minecraft:basic_smoke_particle", { x: bx + 0.5, y: by + 0.5, z: bz + 0.5 });
+        particle(dim, "nd:dust", { x: bx + 0.5, y: by + 0.5, z: bz + 0.5 });
       }
     } catch (e) {
       // блок в незагруженном чанке — пропускаем
@@ -572,21 +572,30 @@ function tickTornado() {
   }
 
   // --- частицы и звук ---
-  if (S.tick % 2 === 0) {
-    for (let i = 0; i < 6; i++) {
-      const a = Math.random() * TAU;
-      const r = Math.sqrt(Math.random()) * C.TORNADO_RADIUS;
-      particle(dim, "minecraft:basic_smoke_particle", {
-        x: t.x + Math.cos(a) * r,
-        y: t.y + Math.random() * C.TORNADO_HEIGHT,
-        z: t.z + Math.sin(a) * r,
-      });
+  // Воронка: кольца частиц nd:tornado_funnel разного радиуса/высоты,
+  // вращаются вместе со смерчем (угол сдвигается каждый тик).
+  if (S.tick % 1 === 0) {
+    const baseAngle = (S.tick * 0.12) % TAU;
+    const rings = 5;
+    const perRing = 5;
+    for (let ring = 0; ring < rings; ring++) {
+      const heightFrac = ring / (rings - 1);
+      const r = 1.2 + heightFrac * (C.TORNADO_RADIUS - 1);
+      const y = t.y + 0.5 + heightFrac * C.TORNADO_HEIGHT;
+      for (let i = 0; i < perRing; i++) {
+        const a = baseAngle + (i / perRing) * TAU + ring * 0.4;
+        particle(dim, "nd:tornado_funnel", {
+          x: t.x + Math.cos(a) * r,
+          y: y,
+          z: t.z + Math.sin(a) * r,
+        });
+      }
     }
     // пыль у земли вокруг воронки
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 4; i++) {
       const a = Math.random() * TAU;
       const r = C.TORNADO_RADIUS + Math.random() * 3;
-      particle(dim, "minecraft:campfire_smoke_particle", {
+      particle(dim, "nd:dust", {
         x: t.x + Math.cos(a) * r,
         y: t.y + 0.3,
         z: t.z + Math.sin(a) * r,
@@ -634,6 +643,9 @@ function strikeLightning(players, radiusMin, radiusMax) {
   } catch (e) {
     // чанк не загружен — пропускаем
   }
+  for (let i = 0; i < 3; i++) {
+    particle(dim, "nd:lightning", { x: x + 0.5 + rand(-0.4, 0.4), y: gy + 1 + i * 1.2, z: z + 0.5 + rand(-0.4, 0.4) });
+  }
 }
 
 // Срывает один блок листвы/травы рядом с игроком.
@@ -651,7 +663,7 @@ function breakCycloneBlock(dim, player, radius) {
     try {
       b.setType("minecraft:air");
       if (Math.random() < 0.5) {
-        particle(dim, "minecraft:basic_smoke_particle", { x: x + 0.5, y: gy + 0.5, z: z + 0.5 });
+        particle(dim, "nd:dust", { x: x + 0.5, y: gy + 0.5, z: z + 0.5 });
       }
       return true;
     } catch (e) {
@@ -735,12 +747,12 @@ function tickCyclone() {
       const r = rand(2, 10);
       const x = p.location.x + Math.cos(a) * r;
       const z = p.location.z + Math.sin(a) * r;
-      particle(dim, "minecraft:basic_smoke_particle", {
+      particle(dim, "nd:cyclone_wind", {
         x: x,
         y: p.location.y + rand(0.5, 3),
         z: z,
       });
-      particle(dim, "minecraft:basic_smoke_particle", {
+      particle(dim, "nd:dust", {
         x: x + wx * 2.5,
         y: p.location.y + rand(0.5, 3),
         z: z + wz * 2.5,
@@ -811,7 +823,7 @@ function tickMeteorShower() {
   if (players.length === 0) return;
 
   // --- запускаем новый метеорит ---
-  if (S.tick >= m.nextSpawnTick && m.list.length < 3) {
+  if (S.tick >= m.nextSpawnTick && m.list.length < 5) {
     m.nextSpawnTick = S.tick + Math.round(C.METEOR_INTERVAL_SECONDS * 20);
     const p = pick(players);
     const a = Math.random() * TAU;
@@ -839,11 +851,21 @@ function tickMeteorShower() {
     f.t++;
     const k = f.t / f.total;
     const y = f.endY + (f.startY - f.endY) * (1 - k);
-    particle(dim, "minecraft:basic_flame_particle", { x: f.x, y: y, z: f.z });
-    particle(dim, "minecraft:basic_smoke_particle", {
-      x: f.x + rand(-0.3, 0.3),
+    // раскалённое ядро метеорита
+    particle(dim, "nd:meteor_core", { x: f.x, y: y, z: f.z });
+    // огненный хвост
+    for (let h = 0; h < 4; h++) {
+      particle(dim, "nd:meteor_trail", {
+        x: f.x + rand(-0.25, 0.25),
+        y: y + 0.5 + h * 0.35,
+        z: f.z + rand(-0.25, 0.25),
+      });
+    }
+    // дым
+    particle(dim, "nd:dust", {
+      x: f.x + rand(-0.4, 0.4),
       y: y + 0.6,
-      z: f.z + rand(-0.3, 0.3),
+      z: f.z + rand(-0.4, 0.4),
     });
     if (S.tick % 2 === 0) {
       sound("mob.ghast.fireball", { x: f.x, y: y, z: f.z }, 0.8, 1.4);
@@ -930,7 +952,7 @@ function breakQuakeBlock(dim, player, radius) {
       }
     }
     for (const c of broken) {
-      particle(dim, "minecraft:basic_smoke_particle", { x: c.x + 0.5, y: c.y + 0.6, z: c.z + 0.5 });
+      particle(dim, "nd:dust", { x: c.x + 0.5, y: c.y + 0.6, z: c.z + 0.5 });
     }
     return true;
   }
@@ -992,7 +1014,7 @@ function tickEarthquake() {
       for (let i = 0; i < 4; i++) {
         const a = Math.random() * TAU;
         const r = rand(2, 8);
-        particle(dim, "minecraft:basic_smoke_particle", {
+        particle(dim, "nd:dust", {
           x: p.location.x + Math.cos(a) * r,
           y: p.location.y + 0.2,
           z: p.location.z + Math.sin(a) * r,
@@ -1776,4 +1798,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 1.1: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 1.2: " + DISASTER_IDS.join(", "));
