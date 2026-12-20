@@ -248,7 +248,7 @@ await test("команды: help, status, give, ошибки fire", () => {
 //  Меню, залп, перезарядка, отмена
 // ============================================================================
 
-await test("меню: пульт → «Огонь» → координаты → залп 5000 за 25 тиков", async () => {
+await test("меню: пульт → «Огонь» → координаты → залп 1000 за 5 тиков", async () => {
   resetWorld();
   const p = addPlayer("menu-1", { x: 12.7, y: 64.4, z: -3.2 });
   triggerSpawn(p, true);
@@ -291,24 +291,24 @@ await test("меню: пульт → «Огонь» → координаты →
 
   advance(1);
   assert.equal(state.spawned.length, 200, "первый тик — 200 ТНТ");
-  advance(24);
-  assert.equal(state.spawned.length, 5000);
+  advance(4);
+  assert.equal(state.spawned.length, 1000);
 
   const byTick = groupSpawnTicks();
-  assert.equal(byTick.size, 25, "25 тиков спавна");
+  assert.equal(byTick.size, 5, "5 тиков спавна");
   assert.equal(Math.max(...byTick.values()), 200, "не больше 200 за тик");
   assert.equal(Math.min(...byTick.values()), 200);
   for (const entity of state.spawned) {
     assert.equal(entity.typeId, "minecraft:tnt");
     assertVolleyBlock(entity, 25, 80, -10);
   }
-  assert.ok(hasMessage("готово, ТНТ 5000 из 5000"));
+  assert.ok(hasMessage("готово, ТНТ 1000 из 1000"));
   assert.equal(state.tickingChunks.size, 25, "чанки удерживаются, пока горят ТНТ");
 
   // Перезарядка: команда сразу после залпа не стреляет.
   triggerScriptEvent("fire volley 0 64 0", p, "oc");
   assert.ok(hasMessage("Пушка на перезарядке"));
-  assert.equal(state.spawned.length, 5000);
+  assert.equal(state.spawned.length, 1000);
 
   // Ждём снятия tickingarea, но не всю перезарядку.
   advance(200);
@@ -322,7 +322,7 @@ await test("меню: пульт → «Огонь» → координаты →
   await flush();
   assert.equal(ui.forms.length, formsBefore + 1, "только ActionForm, без ModalForm");
   assert.ok(hasMessage("Пушка на перезарядке"));
-  assert.equal(state.spawned.length, 5000);
+  assert.equal(state.spawned.length, 1000);
 
   // Перезарядка прошла: «Отмена» закрывает меню и ничего не стреляет.
   advance(400);
@@ -332,7 +332,7 @@ await test("меню: пульт → «Огонь» → координаты →
   advance(1);
   await flush();
   assert.equal(ui.forms.length, formsBeforeCancel + 1);
-  assert.equal(state.spawned.length, 5000);
+  assert.equal(state.spawned.length, 1000);
   assert.ok(!hasMessage("неверные координаты"));
 });
 
@@ -383,23 +383,23 @@ await test("команда fire залп: отрицательные коорд�
   advance(10);
   advance(1);
   assert.equal(state.spawned.length, 200);
-  advance(24);
-  assert.equal(state.spawned.length, 5000);
+  advance(4);
+  assert.equal(state.spawned.length, 1000);
 
   const byTick = groupSpawnTicks();
-  assert.equal(byTick.size, 25);
+  assert.equal(byTick.size, 5);
   for (const count of byTick.values()) assert.ok(count <= 200);
   for (const entity of state.spawned) assertVolleyBlock(entity, -120, 64, -240);
 
   triggerScriptEvent("fire volley 1 64 1", p, "oc");
   assert.ok(hasMessage("Пушка на перезарядке. Осталось"));
-  assert.equal(state.spawned.length, 5000);
+  assert.equal(state.spawned.length, 1000);
 
   advance(700);
   triggerScriptEvent("fire volley 1 64 1", p, "oc");
   advance(10);
   advance(1);
-  assert.equal(state.spawned.length, 5200, "после перезарядки пушка снова стреляет");
+  assert.equal(state.spawned.length, 1200, "после перезарядки пушка снова стреляет");
   advance(700);
 });
 
@@ -500,8 +500,8 @@ await test("дальние координаты: tickingarea загружает 
   advance(9);
   assert.equal(state.spawned.length, 0, "до окончания загрузки не стреляем");
   advance(1);
-  advance(25);
-  assert.equal(state.spawned.length, 5000);
+  advance(5);
+  assert.equal(state.spawned.length, 1000);
   for (const entity of state.spawned) assertVolleyBlock(entity, 10000, 64, 10000);
 
   advance(180);

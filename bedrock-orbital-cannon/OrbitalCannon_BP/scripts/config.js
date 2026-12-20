@@ -5,7 +5,7 @@
 //  bash build.sh (в папке bedrock-orbital-cannon).
 // ============================================================================
 
-export const ADDON_VERSION = "1.0.0";
+export const ADDON_VERSION = "1.1.0";
 export const CHAT_PREFIX = "§b[Орбитальная пушка]§r ";
 export const OVERWORLD_ID = "minecraft:overworld";
 
@@ -24,19 +24,22 @@ export const MODES = [
   {
     id: "volley",
     name: "Залп",
-    short: "5000 зажжённых ТНТ в одной точке.",
+    short: "1000 зажжённых ТНТ в одной точке.",
+    label: "Залп (1000 ТНТ в точке)",
     aliases: ["volley", "залп", "залпом"],
   },
   {
     id: "super",
     name: "Сверхмощный",
     short: "Один огромный взрыв и воронка.",
+    label: "Сверхмощный взрыв",
     aliases: ["super", "сверхмощный", "мощный", "сверхмощно"],
   },
   {
     id: "carpet",
     name: "Ковёр",
     short: "5000 зажжённых ТНТ по кругу радиусом 32 блока.",
+    label: "Ковёр (5000 ТНТ по кругу)",
     aliases: ["carpet", "ковёр", "ковер", "ковром"],
   },
 ];
@@ -48,9 +51,9 @@ export const MAX_Y = 320;
 export const MAX_SPAWN_Y = 318.5;
 
 // ===== «ЗАЛП» И «КОВЁР» =====
-// 5000 ТНТ за 25 тиков: по 200 штук за тик (1,25 секунды).
+// 1000 ТНТ за 5 тиков: по 200 штук за тик (0,25 секунды).
 // Меньше сущностей в одном тике — телефон не зависает.
-export const VOLLEY_COUNT = 5000;
+export const VOLLEY_COUNT = 1000;
 export const CARPET_COUNT = 5000;
 export const BATCH_SIZE = 200;
 
