@@ -1,0 +1,22 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "oc:orbital_remote",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:max_stack_size": 1,
+      "minecraft:icon": {
+        "textures": {
+          "default": "oc_orbital_remote"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.oc:orbital_remote.name"
+      }
+    }
+  }
+}

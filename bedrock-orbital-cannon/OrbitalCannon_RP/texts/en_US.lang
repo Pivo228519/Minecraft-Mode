@@ -1,0 +1,5 @@
+pack.name=Orbital Cannon
+pack.description=Orbital Cannon remote: three fire modes, batched TNT spawning and /scriptevent oc commands.
+item.oc:orbital_remote=Orbital Cannon Remote
+item.oc:orbital_remote.name=Orbital Cannon Remote
+recipe.oc:orbital_remote_from_dirt=Orbital Cannon Remote (1 dirt block)

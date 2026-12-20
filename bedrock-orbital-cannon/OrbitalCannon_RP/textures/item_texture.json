@@ -1,0 +1,9 @@
+{
+  "resource_pack_name": "orbital_cannon",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "oc_orbital_remote": {
+      "textures": "textures/items/oc_orbital_remote"
+    }
+  }
+}
