@@ -3,13 +3,23 @@
   "minecraft:item": {
     "description": {
       "identifier": "nd:weather_radar",
-      "menu_category": { "category": "items" }
+      "menu_category": {
+        "category": "items"
+      }
     },
     "components": {
       "minecraft:max_stack_size": 1,
-      "minecraft:icon": { "textures": { "default": "nd_weather_radar" } },
-      "minecraft:display_name": { "value": "item.nd:weather_radar.name" },
-      "minecraft:block_placer": { "block": "nd:weather_radar" }
+      "minecraft:icon": {
+        "textures": {
+          "default": "nd_weather_radar"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.nd:weather_radar.name"
+      },
+      "minecraft:block_placer": {
+        "block": "nd:weather_radar"
+      }
     }
   }
 }
