@@ -6,7 +6,7 @@
     "uuid": "220d59c0-bcb4-4f38-a11e-0c3bfeb2115a",
     "version": [
       2,
-      4,
+      5,
       0
     ],
     "min_engine_version": [1, 21, 60]
@@ -17,7 +17,7 @@
       "uuid": "b6ee5b95-106c-4833-b641-59115af7c11e",
       "version": [
       2,
-      4,
+      5,
       0
     ],
       "description": "Natural Disasters behaviour pack (data module)"
@@ -29,7 +29,7 @@
       "uuid": "6a44a54b-8103-4f3a-a2dc-25ae82a7215b",
       "version": [
       2,
-      4,
+      5,
       0
     ],
       "description": "Natural Disasters script: weather simulation, events and remote control"
@@ -48,7 +48,7 @@
       "uuid": "c8725adb-e198-464e-a6ad-984984580594",
       "version": [
       2,
-      4,
+      5,
       0
     ]
     }

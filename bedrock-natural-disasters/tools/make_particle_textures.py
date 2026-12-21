@@ -303,10 +303,72 @@ def dust(w=32, h=32):
     return rows, w, h
 
 
+def cloud_layer(w=256, h=256):
+    # Детерминированные "массы" облака: неровные пушистые кучи, а не круг.
+    masses = []
+    seed = 7319
+    for i in range(14):
+        a = _hash(i, 3, seed) * math.tau
+        r = 0.12 + 0.34 * _hash(i, 7, seed)
+        cx = 0.5 + math.cos(a) * (0.05 + 0.28 * _hash(i, 11, seed))
+        cy = 0.5 + math.sin(a) * (0.05 + 0.22 * _hash(i, 17, seed))
+        masses.append((cx, cy, r, _hash(i, 23, seed)))
+    rows = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            nx = x / (w - 1)
+            ny = y / (h - 1)
+            # Сумма масс с искажением расстояния шумом.
+            density = 0.0
+            for cx, cy, r, rnd in masses:
+                dx = nx - cx
+                dy = ny - cy
+                # анизотропия: masses вытянуты по разным углам
+                ang = math.atan2(dy, dx)
+                rr = r * (0.75 + 0.5 * _fbm(nx * 4 + rnd, ny * 4 - rnd, octaves=3, seed=seed + int(rnd * 1000)))
+                dist = math.hypot(dx, dy) / max(0.001, rr)
+                if dist < 1.0:
+                    mass = (1.0 - dist) ** 1.6
+                    # неровная кромка
+                    edge_noise = _fbm(nx * 9 + rnd * 5, ny * 9 - rnd * 7, octaves=4, seed=seed + 7)
+                    mass *= 0.75 + 0.25 * edge_noise
+                    density += mass
+            # общий объёмный шум
+            volume = _fbm(nx * 6 + 1.3, ny * 6 - 2.7, octaves=5, seed=seed + 99)
+            density = density * (0.65 + 0.35 * volume)
+            # дыры и клочья
+            holes = _fbm(nx * 13 - 4.0, ny * 13 + 6.0, octaves=4, seed=seed + 200)
+            if holes < 0.38:
+                density *= 0.35 + holes
+            # порог и мягкость
+            alpha = clamp((density - 0.22) / 0.55, 0.0, 1.0)
+            alpha = alpha * alpha * (3.0 - 2.0 * alpha)
+            # цвет: края светлее, внутренность темнее для объёма
+            # нижняя часть чуть темнее
+            shade = clamp(density, 0.0, 1.0)
+            base = 245 - int(95 * shade)
+            if ny > 0.62:
+                base = int(base * 0.88)
+            rr = base - 6
+            gg = base
+            bb = base + 8
+            # тонкие тёмные прожилки внутри
+            vein = _fbm(nx * 18 + 3.0, ny * 18 - 1.0, octaves=3, seed=seed + 300)
+            if vein > 0.78 and shade > 0.45:
+                k = (vein - 0.78) / 0.22
+                rr = int(rr * (1.0 - 0.35 * k))
+                gg = int(gg * (1.0 - 0.35 * k))
+                bb = int(bb * (1.0 - 0.35 * k))
+            a = int(clamp(alpha * 235, 0, 245))
+            row.append((rr, gg, bb, a))
+        rows.append(row)
+    return rows, w, h
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     items = [
-        ("nd_cloud.png", cloud_puff()),
+        ("nd_cloud.png", cloud_layer()),
         ("nd_tornado_funnel.png", tornado_funnel()),
         ("nd_meteor_core.png", meteor_core()),
         ("nd_meteor_trail.png", meteor_trail()),
