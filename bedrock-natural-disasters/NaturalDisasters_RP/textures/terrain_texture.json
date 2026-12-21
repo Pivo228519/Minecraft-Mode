@@ -3,6 +3,9 @@
   "texture_name": "atlas.terrain",
   "texture_data": {
     "nd_weather_radar": { "textures": "textures/blocks/nd_weather_radar" },
-    "nd_anemometer": { "textures": "textures/blocks/nd_anemometer" }
+    "nd_anemometer": { "textures": "textures/blocks/nd_anemometer" },
+    "nd_barometer": { "textures": "textures/blocks/nd_barometer" },
+    "nd_thermometer": { "textures": "textures/blocks/nd_thermometer" },
+    "nd_hygrometer": { "textures": "textures/blocks/nd_hygrometer" }
   }
 }

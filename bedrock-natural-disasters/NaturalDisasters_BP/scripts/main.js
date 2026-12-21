@@ -442,51 +442,69 @@ function compassDir(dx, dz) {
   return (dz < 0 ? "к северо-" : "к юго-") + (dx > 0 ? "востоку" : "западу");
 }
 
-function makeTornado(preferred, cx, cz) {
+function chooseTornadoClass() {
+  // EF0..EF5: слабые чаще, сильные редко.
+  const r = Math.random();
+  if (r < 0.34) return 0;
+  if (r < 0.58) return 1;
+  if (r < 0.76) return 2;
+  if (r < 0.88) return 3;
+  if (r < 0.97) return 4;
+  return 5;
+}
+
+// windAngle — направление ветра при зарождении; торнадо идёт по нему, а не к игроку.
+function makeTornado(preferred, cx, cz, windAngle) {
   const dim = overworld();
   const players = overworldPlayers();
-  let player = null;
-  if (preferred && players.indexOf(preferred) >= 0) player = preferred;
-  if (!player) player = pick(players);
-  if (!player) return null;
+  let baseX = 0;
+  let baseZ = 0;
+  let baseY = 64;
+  if (cx === undefined || cz === undefined) {
+    if (players.length === 0) return null;
+    const p = preferred && players.indexOf(preferred) >= 0 ? preferred : pick(players);
+    baseX = p.location.x;
+    baseZ = p.location.z;
+    baseY = p.location.y;
+  } else {
+    baseX = cx;
+    baseZ = cz;
+  }
+  const ef = chooseTornadoClass();
   const angle = Math.random() * TAU;
-  const baseX = cx === undefined ? player.location.x : cx;
-  const baseZ = cz === undefined ? player.location.z : cz;
-  // При ручном запуске воронка появляется ближе, чтобы её было видно сразу.
-  const dist = preferred ? Math.min(C.TORNADO_START_DISTANCE, 18) : C.TORNADO_START_DISTANCE;
-  const r = preferred ? Math.min(dist, C.CYCLONE_TORNADO_SPAWN_RADIUS || 12) : (cx === undefined ? dist : rand(4, C.CYCLONE_TORNADO_SPAWN_RADIUS || 12));
-  const x = Math.floor(baseX + Math.sin(angle) * r);
-  const z = Math.floor(baseZ + Math.cos(angle) * r);
+  const spawnRadius = cx === undefined ? C.TORNADO_START_DISTANCE : rand(4, C.CYCLONE_TORNADO_SPAWN_RADIUS || 12);
+  const x = Math.floor(baseX + Math.sin(angle) * spawnRadius);
+  const z = Math.floor(baseZ + Math.cos(angle) * spawnRadius);
   const gy = topY(dim, x, z);
+  const wind = windAngle === undefined ? S.atmosphere.windDir + (Math.random() - 0.5) * 0.8 : windAngle;
   return {
     x: x + 0.5,
     z: z + 0.5,
-    y: (gy === undefined ? player.location.y : gy) + 1,
-    // летит сначала в сторону игрока
-    angle: angle + Math.PI,
+    y: (gy === undefined ? baseY : gy) + 1,
+    // идёт по ветру при зарождении, а не к игроку
+    angle: wind,
     life: 0,
-    radius: C.TORNADO_RADIUS,
-    strength: 1,
-    meander: (Math.random() - 0.5) * 0.05,
+    ef: ef,
+    speed: 0.22 + ef * 0.07,
+    radius: Math.max(2, C.TORNADO_RADIUS * (0.55 + ef * 0.22)),
+    strength: 0.7 + ef * 0.18,
+    meander: (Math.random() - 0.5) * (0.03 + ef * 0.01),
+    pullRadius: 7 + ef * 2,
+    pullStrength: 0.04 + ef * 0.018,
+    liftStrength: 0.04 + ef * 0.015,
+    damage: 1 + Math.floor(ef / 2),
+    woodBreakChance: 0.08 + ef * 0.12,
+    blocksPerTick: Math.round(4 + ef * 2),
     restrengthenIn: randInt(100, 300),
+    windOrigin: wind,
   };
 }
 
 function startTornado(preferred, cx, cz) {
-  const t = makeTornado(preferred, cx, cz);
+  const t = makeTornado(preferred, cx, cz, cx === undefined ? S.atmosphere.windDir : (cz === undefined ? S.atmosphere.windDir : undefined));
   if (!t) return;
   S.tornadoes.push(t);
-  const players = overworldPlayers();
-  let player = preferred && players.indexOf(preferred) >= 0 ? preferred : pick(players);
-  if (player) {
-    msg(
-      "§cТорнадо появилось " +
-        compassDir(t.x - player.location.x, t.z - player.location.z) +
-        " от тебя, примерно в " +
-        Math.round(Math.hypot(t.x - player.location.x, t.z - player.location.z)) +
-        " блоках."
-    );
-  }
+  msg("§cТорнадо коснулось земли. Класс EF" + t.ef + ".");
 }
 
 function tickTornadoes() {
@@ -494,44 +512,30 @@ function tickTornadoes() {
   for (const t of S.tornadoes.slice()) {
   const dim = overworld();
 
-  // --- поворот к ближайшему игроку ---
-  let target = null;
-  let best = Infinity;
-  for (const p of overworldPlayers()) {
-    const dx = p.location.x - t.x;
-    const dz = p.location.z - t.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < best) {
-      best = d2;
-      target = p;
-    }
-  }
-  if (target) {
-    const want = Math.atan2(target.location.x - t.x, target.location.z - t.z);
-    let diff = want - t.angle;
-    while (diff > Math.PI) diff -= TAU;
-    while (diff < -Math.PI) diff += TAU;
-    const maxTurn = C.TORNADO_TURN_SPEED * (0.3 + C.TORNADO_CHASE);
-    t.angle += clamp(diff * 0.05, -maxTurn, maxTurn);
-  }
-  t.angle += (Math.random() - 0.5) * 0.03;
+  // --- направление меняется случайно, без привязки к игроку ---
+  t.angle += t.meander;
+  if (Math.random() < 0.12) t.angle += (Math.random() - 0.5) * 0.7;
+  if (Math.random() < 0.02) t.angle += (Math.random() > 0.5 ? 1 : -1) * (0.6 + Math.random() * 0.8);
+  t.angle += (Math.random() - 0.5) * 0.05;
 
-  // --- движение ---
-  t.x += Math.sin(t.angle) * C.TORNADO_SPEED;
-  t.z += Math.cos(t.angle) * C.TORNADO_SPEED;
+  // --- движение: быстрое, по ветру при зарождении ---
+  t.x += Math.sin(t.angle) * t.speed;
+  t.z += Math.cos(t.angle) * t.speed;
   const gy = topY(dim, t.x, t.z);
   if (gy !== undefined) t.y = gy + 1;
-  // торнадо виляет и меняет ширину, может снова набрать силу
-  t.angle += t.meander;
-  t.radius = clamp(t.radius + (Math.random() - 0.5) * 0.08, 1.2, C.TORNADO_RADIUS * 1.8);
-  t.strength = clamp(t.strength + (Math.random() - 0.48) * 0.01, 0.5, 1.8);
+  t.life++;
+
+  // --- воронка меняет ширину и силу, иногда снова набирает силу ---
+  t.radius = clamp(t.radius + (Math.random() - 0.5) * 0.12, 1.5, C.TORNADO_RADIUS * (1.15 + t.ef * 0.2));
+  t.strength = clamp(t.strength + (Math.random() - 0.48) * 0.015, 0.5, 2.0);
   if (--t.restrengthenIn <= 0) {
-    t.strength = clamp(t.strength + 0.35, 0.5, 1.8);
+    t.strength = clamp(t.strength + 0.4, 0.5, 2.0);
+    t.radius = clamp(t.radius + 0.6, 1.5, C.TORNADO_RADIUS * (1.15 + t.ef * 0.2));
     t.restrengthenIn = randInt(120, 360);
   }
 
-  // --- ломаем слабые блоки вокруг воронки ---
-  for (let i = 0; i < C.TORNADO_BLOCKS_PER_TICK; i++) {
+  // --- постепенно срывает листву, потом ветки и стволы ---
+  for (let i = 0; i < t.blocksPerTick; i++) {
     const a = Math.random() * TAU;
     const r = Math.sqrt(Math.random()) * t.radius;
     const bx = Math.floor(t.x + Math.cos(a) * r);
@@ -539,13 +543,37 @@ function tickTornadoes() {
     const by = Math.floor(t.y) + randInt(0, C.TORNADO_HEIGHT);
     const b = safeBlock(dim, bx, by, bz);
     if (!b || !isTornadoBreakable(b.typeId)) continue;
+    const id = b.typeId;
+    // стволы и доски ломаются не сразу: сначала уходит листва
+    if (isWood(id) && Math.random() > t.woodBreakChance) continue;
     try {
       b.setType("minecraft:air");
-      if (Math.random() < 0.6) {
+      if (Math.random() < 0.75) {
         particle(dim, "nd:dust", { x: bx + 0.5, y: by + 0.5, z: bz + 0.5 });
       }
     } catch (e) {
       // блок в незагруженном чанке — пропускаем
+    }
+  }
+  // дополнительное снятие верхней листвы с деревьев в радиусе
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * TAU;
+    const r = Math.sqrt(Math.random()) * (t.radius + 2);
+    const bx = Math.floor(t.x + Math.cos(a) * r);
+    const bz = Math.floor(t.z + Math.sin(a) * r);
+    const top = topY(dim, bx, bz);
+    if (top === undefined) continue;
+    for (let yy = top; yy >= top - 6; yy--) {
+      const b = safeBlock(dim, bx, yy, bz);
+      if (!b) break;
+      if (isLeaf(b.typeId)) {
+        try {
+          b.setType("minecraft:air");
+          particle(dim, "nd:dust", { x: bx + 0.5, y: yy + 0.5, z: bz + 0.5 });
+        } catch (e) {}
+        break;
+      }
+      if (!isPlant(b.typeId)) break;
     }
   }
 
@@ -554,7 +582,7 @@ function tickTornadoes() {
   try {
     entities = dim.getEntities({
       location: { x: t.x, y: t.y + 2, z: t.z },
-      maxDistance: C.TORNADO_PULL_RADIUS,
+      maxDistance: t.pullRadius,
     });
   } catch (e) {
     entities = [];
@@ -566,10 +594,9 @@ function tickTornadoes() {
     const ex = e.location.x - t.x;
     const ez = e.location.z - t.z;
     const dist = Math.sqrt(ex * ex + ez * ez);
-    const k = clamp(1 - dist / C.TORNADO_PULL_RADIUS, 0, 1); // 1 в центре, 0 на краю
+    const k = clamp(1 - dist / t.pullRadius, 0, 1);
     if (k <= 0) continue;
 
-    // направление к центру воронки
     let nx;
     let nz;
     if (dist > 0.01) {
@@ -579,15 +606,13 @@ function tickTornadoes() {
       nx = Math.random() - 0.5;
       nz = Math.random() - 0.5;
     }
-    // закрутка по кругу вокруг центра
     const swirlX = -nz;
     const swirlZ = nx;
-    const pull = C.TORNADO_PULL_STRENGTH * k;
+    const pull = t.pullStrength * k;
     const hx = nx * pull + swirlX * pull * 0.8;
     const hz = nz * pull + swirlZ * pull * 0.8;
-    // поднимаем, только пока сущность ниже верха воронки
     const inFunnel = e.location.y < t.y + C.TORNADO_HEIGHT;
-    const lift = inFunnel ? C.TORNADO_LIFT_STRENGTH * k : -0.02;
+    const lift = inFunnel ? t.liftStrength * k : -0.02;
     pushEntity(e, hx, hz, lift);
 
     if (e.typeId === "minecraft:player" && C.TORNADO_SLOW_FALLING && k > 0.25) {
@@ -597,9 +622,9 @@ function tickTornadoes() {
         // эффект не применился — пропускаем
       }
     }
-    if (hurtNow && k > 0.35) {
+    if (hurtNow && k > 0.3) {
       try {
-        e.applyDamage(C.TORNADO_DAMAGE);
+        e.applyDamage(t.damage);
       } catch (err) {
         // сущность защищена от урона — пропускаем
       }
@@ -607,12 +632,10 @@ function tickTornadoes() {
   }
 
   // --- частицы и звук ---
-  // Воронка: кольца частиц nd:tornado_funnel разного радиуса/высоты,
-  // вращаются вместе со смерчем (угол сдвигается каждый тик).
   if (S.tick % 1 === 0) {
     const baseAngle = (S.tick * 0.12) % TAU;
-    const rings = 5;
-    const perRing = 5;
+    const rings = 4;
+    const perRing = 4;
     for (let ring = 0; ring < rings; ring++) {
       const heightFrac = ring / (rings - 1);
       const r = 1.2 + heightFrac * (t.radius - 1);
@@ -626,10 +649,9 @@ function tickTornadoes() {
         });
       }
     }
-    // пыль у земли вокруг воронки
     for (let i = 0; i < 4; i++) {
       const a = Math.random() * TAU;
-      const r = C.TORNADO_RADIUS + Math.random() * 3;
+      const r = t.radius + Math.random() * 3;
       particle(dim, "nd:dust", {
         x: t.x + Math.cos(a) * r,
         y: t.y + 0.3,
@@ -638,7 +660,7 @@ function tickTornadoes() {
     }
   }
   if (S.tick % 10 === 0) {
-    sound("mob.enderdragon.flap", { x: t.x, y: t.y + 4, z: t.z }, 1.6, 0.45);
+    sound("mob.enderdragon.flap", { x: t.x, y: t.y + 4, z: t.z }, 1.4, 0.45);
   }
   } // конец цикла по всем торнадо
 }
@@ -698,11 +720,6 @@ function startCyclone(preferred) {
   // тревожный экранный эффект и уведомление
   for (const p of players) {
     actionbar(p, "§9Аномальный циклон приближается");
-    try {
-      p.addEffect("darkness", C.CYCLONE_SCREEN_DARKNESS_TICKS, { amplifier: 0, showParticles: false });
-    } catch (e) {
-      // эффект недоступен — пропускаем
-    }
     try {
       p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.7 });
     } catch (e) {
@@ -769,7 +786,7 @@ function maintainCycloneTornadoes() {
   c.tornadoTarget = target;
   // убираем устаревшие ссылки (торнадо живут, пока их не уберёт конец циклона)
   while (S.tornadoes.length < target) {
-    const t = makeTornado(null, c.x, c.z);
+    const t = makeTornado(null, c.x, c.z, c.angle);
     if (!t) break;
     S.tornadoes.push(t);
   }
@@ -1324,14 +1341,8 @@ function scheduleNext() {
     S.nextTick = null;
     return;
   }
-  // Аномальный циклон возвращается быстро: мир живёт в катастрофе.
-  if (isEnabled("cyclone")) {
-    S.nextTick = S.tick + randInt(60, 180) * 20;
-    return;
-  }
-  const minD = Math.max(1, Math.round(C.DAYS_BETWEEN_MIN));
-  const maxD = Math.max(minD, Math.round(C.DAYS_BETWEEN_MAX));
-  S.nextTick = S.tick + randInt(minD, maxD) * 24000;
+  // Следующий шторм не по расписанию: случайная пауза.
+  S.nextTick = S.tick + randInt(60, 240) * 20;
 }
 
 function startWarning(id) {
@@ -1480,8 +1491,13 @@ function schedulerTick() {
   if (players.length === 0) return;
   if (S.nextTick === null) S.nextTick = S.tick + firstDelayTicks();
   if (S.tick < S.nextTick) return;
-  // Шторм зарождается из состояния атмосферы, а не по таймеру.
+  // Шторм зарождается из состояния атмосферы, а не по расписанию.
   updateAtmosphere();
+  const chance = 0.03 + S.atmosphere.instability * 0.12;
+  if (Math.random() > chance) {
+    S.nextTick = S.tick + randInt(1, 4) * 20;
+    return;
+  }
   let id = chooseStorm();
   if (!id) return;
   startWarning(id);
@@ -1494,7 +1510,7 @@ function warningTick() {
     if (sec > 0) {
       const d = DISASTERS[S.current];
       for (const p of overworldPlayers()) {
-        actionbar(p, d.name + " §7через §e" + sec + " §7сек.");
+        actionbar(p, d.name + " §7приближается");
         if (sec <= 5) {
           try {
             p.playSound("note.pling", { volume: 1.0, pitch: 1.4 });
@@ -1533,14 +1549,11 @@ function statusLines() {
       "§7Сейчас идёт: " + DISASTERS[S.current].name + " §7(осталось " + Math.ceil(S.timer / 20) + " сек.)"
     );
   } else if (S.state === "warning" && S.current) {
-    lines.push(
-      "§7Предупреждение: " + DISASTERS[S.current].name + " §7через " + Math.ceil(S.timer / 20) + " сек."
-    );
+    lines.push("§7Предупреждение: " + DISASTERS[S.current].name + " §7(скоро)");
   } else if (!on) {
     lines.push("§7Следующее бедствие: не запланировано");
   } else {
-    const t = nextDelayTicks();
-    lines.push("§7Следующее бедствие: §e" + (t === null ? "совсем скоро" : "через " + formatDelay(t)));
+    lines.push("§7Следующее бедствие: §7скоро, по состоянию атмосферы");
   }
   return lines;
 }
@@ -1663,12 +1676,7 @@ function greetPlayer(player) {
       // игрок уже вышел
     }
   }
-  title(
-    player,
-    "§cПриродные бедствия",
-    result === "full" ? "§cОсвободи слот под пульт" : "§eПульт бедствий у тебя в инвентаре",
-    70
-  );
+  actionbar(player, result === "full" ? "§cОсвободи слот под пульт" : "§eПульт бедствий у тебя в инвентаре");
   try {
     player.playSound("note.pling", { volume: 1.0, pitch: 0.8 });
   } catch (e) {
@@ -1760,8 +1768,8 @@ async function showSettingsMenu(player) {
     form.toggle("Торнадо", isEnabled("tornado"));
     form.toggle("Циклон / ураган", isEnabled("cyclone"));
     form.toggle("Сильная гроза", isEnabled("thunderstorm"));
-    form.toggle("Метеоритный дождь", isEnabled("meteor"));
-    form.toggle("Землетрясение", isEnabled("earthquake"));
+    form.toggle("Шквал", isEnabled("squall"));
+    form.toggle("Суперячейка", isEnabled("supercell"));
     form.submitButton("Сохранить");
     return form;
   });
@@ -1799,7 +1807,7 @@ function sendHelp(player) {
     "§e/scriptevent nd status §7— статус и время до следующего бедствия",
     "§e/scriptevent nd menu §7— открыть меню ещё раз",
     "§e/scriptevent nd give §7— выдать пульт",
-    "§e/scriptevent nd tornado §7— запустить торнадо прямо сейчас (cyclone, thunderstorm, meteor, earthquake)",
+    "§e/scriptevent nd tornado §7— запустить торнадо прямо сейчас (cyclone, thunderstorm, squall, supercell)",
     "§e/scriptevent nd stop §7— остановить текущее бедствие",
     "§e/scriptevent nd on §7/ §e/scriptevent nd off §7— включить / выключить аддон",
     "§e/scriptevent nd toggle tornado §7— включить / выключить одно бедствие (или enable / disable; вместо названия можно all)",
@@ -1862,7 +1870,7 @@ function applyToggle(command, rawArg, player) {
     if (mapped && DISASTERS[mapped]) ids = [mapped];
   }
   if (!ids) {
-    reply(player, "§cУкажи бедствие: tornado, cyclone, thunderstorm, meteor, earthquake (или all).");
+    reply(player, "§cУкажи бедствие: tornado, cyclone, thunderstorm, squall, supercell (или all).");
     return;
   }
   for (const id of ids) {
@@ -1952,19 +1960,73 @@ function windDegrees() {
   return (((S.atmosphere.windDir / TAU) * 360) + 360) % 360;
 }
 
+function radarMap(player) {
+  const size = 13;
+  const half = Math.floor(size / 2);
+  const cells = [];
+  for (let z = 0; z < size; z++) {
+    const row = [];
+    for (let x = 0; x < size; x++) row.push(".");
+    cells.push(row);
+  }
+  // циклон
+  if (S.cyclone) {
+    const cx = Math.round(S.cyclone.x - player.location.x) + half;
+    const cz = Math.round(S.cyclone.z - player.location.z) + half;
+    if (cx >= 0 && cx < size && cz >= 0 && cz < size) cells[cz][cx] = "C";
+  }
+  // торнадо
+  for (const t of S.tornadoes) {
+    const tx = Math.round(t.x - player.location.x) + half;
+    const tz = Math.round(t.z - player.location.z) + half;
+    if (tx >= 0 && tx < size && tz >= 0 && tz < size) cells[tz][tx] = "T";
+  }
+  // фронт по ветру: линия через центр
+  const frontAngle = S.atmosphere.windDir;
+  for (let i = -half; i <= half; i++) {
+    const fx = Math.round(Math.cos(frontAngle) * i);
+    const fz = Math.round(Math.sin(frontAngle) * i);
+    const x = half + fx;
+    const z = half + fz;
+    if (x >= 0 && x < size && z >= 0 && z < size && cells[z][x] === ".") cells[z][x] = "F";
+  }
+  // дождь/осадки: если шторм активен, помечаем случайные клетки
+  if (S.state === "active") {
+    for (let i = 0; i < 18; i++) {
+      const x = Math.floor(Math.random() * size);
+      const z = Math.floor(Math.random() * size);
+      if (cells[z][x] === ".") cells[z][x] = "~";
+    }
+  }
+  cells[half][half] = "P";
+
+  const lines = [];
+  lines.push("§bПогодный радар — метеокарта района");
+  lines.push("§7Легенда: P игрок, T торнадо, C циклон, F фронт, ~ осадки");
+  for (let z = 0; z < size; z++) {
+    let row = "";
+    for (let x = 0; x < size; x++) {
+      const c = cells[z][x];
+      if (c === "T") row += "§cT§r";
+      else if (c === "C") row += "§9C§r";
+      else if (c === "F") row += "§eF§r";
+      else if (c === "~") row += "§b~§r";
+      else if (c === "P") row += "§aP§r";
+      else row += "§7.§r";
+      row += " ";
+    }
+    lines.push(row);
+  }
+  const a = S.atmosphere;
+  lines.push("§7Ветер: " + windDegrees().toFixed(0) + "°, влажность " + Math.round(a.humidity * 100) + "%");
+  return lines.join("\n");
+}
+
 async function showRadar(player) {
   if (!isValidPlayer(player)) return;
-  const a = S.atmosphere;
   const form = new ActionFormData();
   form.title("§bПогодный радар");
-  form.body(
-    "Влажность: " + Math.round(a.humidity * 100) + "%\n" +
-      "Температура: " + a.temperature.toFixed(1) + " C\n" +
-      "Давление: " + a.pressure.toFixed(1) + " hPa\n" +
-      "Нестабильность: " + Math.round(a.instability * 100) + "%\n" +
-      "Ветер: " + (a.windSpeed * 100).toFixed(1) + " / " + windDegrees().toFixed(0) + "°\n" +
-      "Текущий шторм: " + (S.state === "active" && S.current ? S.current : "нет")
-  );
+  form.body(radarMap(player));
   form.button("OK");
   try {
     await form.show(player);
@@ -1981,23 +2043,20 @@ function showInstrument(player, id) {
     return;
   }
   if (id === "nd:anemometer") {
-    reply(player, "§bАнемометр: ветер " + (a.windSpeed * 100).toFixed(1) + ", направление " + windDegrees().toFixed(0) + "°");
+    actionbar(player, "§bАнемометр: " + (a.windSpeed * 100).toFixed(1) + " / " + windDegrees().toFixed(0) + "°");
     return;
   }
   if (id === "nd:barometer") {
     const tendency = a.pressureHistory.length > 5 ? a.pressure - a.pressureHistory[0] : 0;
-    reply(
-      player,
-      "§bБарометр: " + a.pressure.toFixed(1) + " hPa, тенденция " + (tendency >= 0 ? "+" : "") + tendency.toFixed(1) + (tendency < -2 ? " (ухудшение)" : "")
-    );
+    actionbar(player, "§bБарометр: " + a.pressure.toFixed(1) + " hPa " + (tendency >= 0 ? "+" : "") + tendency.toFixed(1));
     return;
   }
   if (id === "nd:thermometer") {
-    reply(player, "§bТермометр: " + a.temperature.toFixed(1) + " C");
+    actionbar(player, "§bТермометр: " + a.temperature.toFixed(1) + " C");
     return;
   }
   if (id === "nd:hygrometer") {
-    reply(player, "§bГигрометр: " + Math.round(a.humidity * 100) + "%");
+    actionbar(player, "§bГигрометр: " + Math.round(a.humidity * 100) + "%");
     return;
   }
 }
@@ -2072,7 +2131,7 @@ world.afterEvents.itemUseOn.subscribe((ev) => {
 world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   try {
     const id = ev.block.typeId;
-    if (id !== "nd:weather_radar" && id !== "nd:anemometer") return;
+    if (id !== "nd:weather_radar" && id !== "nd:anemometer" && id !== "nd:barometer" && id !== "nd:thermometer" && id !== "nd:hygrometer") return;
     const player = ev.player;
     system.run(() => showInstrument(player, id));
   } catch (e) {
@@ -2104,4 +2163,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 2.1: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.2: " + DISASTER_IDS.join(", "));
