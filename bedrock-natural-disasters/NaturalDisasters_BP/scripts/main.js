@@ -1631,38 +1631,68 @@ function tickWeatherSimulation() {
   // Перемещение воздушных масс.
   if (S.tick % 20 === 0) moveStorms();
 
-  // Облака: цельный слоистый слой из крупных частиц, движется с ветром.
+  // Облака: рваный объёмный слой из кластеров облачных плиток.
   if (S.tick % 3 === 0) {
     for (const p of players) {
       const f = sampleField(p.location.x, p.location.z);
-      const cloudDensity = clamp(f.humidity * (0.4 + f.instability * 0.8), 0, 1);
-      const cloudY = 95 + f.instability * 25;
-      const count = Math.round(3 + cloudDensity * 6);
+      const cloudDensity = clamp(f.humidity * (0.35 + f.instability * 0.9), 0, 1);
+      const cloudY = 96 + f.instability * 22;
       const wind = windAt(p.location.x, p.location.z);
-      for (let i = 0; i < count; i++) {
+      const windSpeed = Math.hypot(wind.x, wind.z);
+      const layerSpeed = 28 + windSpeed * 120;
+      const baseCount = Math.round(2 + cloudDensity * 5);
+      for (let i = 0; i < baseCount; i++) {
         const a = Math.random() * TAU;
-        const r = Math.sqrt(Math.random()) * 42;
-        const x = p.location.x + Math.cos(a) * r + wind.x * 35;
-        const z = p.location.z + Math.sin(a) * r + wind.z * 35;
-        const y = cloudY + (Math.random() - 0.5) * 4;
-        particle(overworld(), "nd:cloud", { x: x, y: y, z: z });
-        // дополнительные пуховки рядом для плотности
-        for (let j = 0; j < 2; j++) {
-          particle(overworld(), "nd:cloud", {
-            x: x + (Math.random() - 0.5) * 10,
-            y: y + (Math.random() - 0.5) * 3,
-            z: z + (Math.random() - 0.5) * 10,
-          });
+        const r = Math.sqrt(Math.random()) * 40;
+        const driftX = wind.x * layerSpeed;
+        const driftZ = wind.z * layerSpeed;
+        const cx = p.location.x + Math.cos(a) * r + driftX;
+        const cz = p.location.z + Math.sin(a) * r + driftZ;
+        const cy = cloudY + (Math.random() - 0.5) * 4;
+        // кластер из 3-6 плиток разного размера и смещения
+        const tiles = 3 + Math.floor(Math.random() * 4);
+        for (let t = 0; t < tiles; t++) {
+          const ox = (Math.random() - 0.5) * 12;
+          const oz = (Math.random() - 0.5) * 12;
+          const oy = (Math.random() - 0.5) * 3;
+          // плотные тучи темнее: ниже alpha/цвет задаётся текстурой, просто ставим кластер плотнее
+          particle(overworld(), "nd:cloud", { x: cx + ox, y: cy + oy, z: cz + oz });
         }
       }
-      // наковальня суперячейки
+      // Циклон: облака закручиваются вокруг центра.
+      if (S.cyclone) {
+        const cc = S.cyclone;
+        const dx = cc.x - p.location.x;
+        const dz = cc.z - p.location.z;
+        if (dx * dx + dz * dz < 60 * 60) {
+          const rings = 4;
+          for (let ring = 0; ring < rings; ring++) {
+            const radius = 8 + ring * 7;
+            const baseAngle = (S.tick * 0.05 * cc.strength + ring * 0.9) % TAU;
+            for (let i = 0; i < 3; i++) {
+              const a = baseAngle + (i / 3) * TAU;
+              particle(overworld(), "nd:cloud", {
+                x: cc.x + Math.cos(a) * radius,
+                y: 108 + ring * 2,
+                z: cc.z + Math.sin(a) * radius,
+              });
+            }
+          }
+        }
+      }
+      // Наковальня суперячейки: верх размазан по ветру.
       for (const st of S.storms) {
         if (st.type !== "supercell") continue;
         const dx = st.x - p.location.x;
         const dz = st.z - p.location.z;
-        if (dx * dx + dz * dz > 45 * 45) continue;
-        for (let i = 0; i < 6; i++) {
-          particle(overworld(), "nd:cloud", { x: st.x + (Math.random() - 0.5) * 14, y: 118 + Math.random() * 4, z: st.z + (Math.random() - 0.5) * 14 });
+        if (dx * dx + dz * dz > 50 * 50) continue;
+        for (let i = 0; i < 8; i++) {
+          const spread = 10 + windSpeed * 40;
+          particle(overworld(), "nd:cloud", {
+            x: st.x + (Math.random() - 0.5) * 14 + wind.x * spread,
+            y: 120 + Math.random() * 5,
+            z: st.z + (Math.random() - 0.5) * 14 + wind.z * spread,
+          });
         }
       }
     }
@@ -2550,4 +2580,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 2.4: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.5: " + DISASTER_IDS.join(", "));
