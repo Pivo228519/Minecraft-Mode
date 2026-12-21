@@ -18,7 +18,7 @@
 //  Все числа и параметры силы — в файле config.js рядом с этим файлом.
 // ============================================================================
 
-import { world, system, WeatherType, ItemStack } from "@minecraft/server";
+import { world, system, WeatherType, ItemStack, BlockPermutation } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
 import * as C from "./config.js";
 
@@ -1631,20 +1631,29 @@ function tickWeatherSimulation() {
   // Перемещение воздушных масс.
   if (S.tick % 20 === 0) moveStorms();
 
-  // Облака: собственный слой, движется с ветром.
-  if (S.tick % 2 === 0) {
+  // Облака: цельный слоистый слой из крупных частиц, движется с ветром.
+  if (S.tick % 3 === 0) {
     for (const p of players) {
       const f = sampleField(p.location.x, p.location.z);
       const cloudDensity = clamp(f.humidity * (0.4 + f.instability * 0.8), 0, 1);
       const cloudY = 95 + f.instability * 25;
-      const count = Math.round(8 + cloudDensity * 18);
+      const count = Math.round(3 + cloudDensity * 6);
+      const wind = windAt(p.location.x, p.location.z);
       for (let i = 0; i < count; i++) {
         const a = Math.random() * TAU;
-        const r = Math.sqrt(Math.random()) * 36;
-        const x = p.location.x + Math.cos(a) * r + windAt(p.location.x, p.location.z).x * 20;
-        const z = p.location.z + Math.sin(a) * r + windAt(p.location.x, p.location.z).z * 20;
-        const y = cloudY + (Math.random() - 0.5) * 6;
+        const r = Math.sqrt(Math.random()) * 42;
+        const x = p.location.x + Math.cos(a) * r + wind.x * 35;
+        const z = p.location.z + Math.sin(a) * r + wind.z * 35;
+        const y = cloudY + (Math.random() - 0.5) * 4;
         particle(overworld(), "nd:cloud", { x: x, y: y, z: z });
+        // дополнительные пуховки рядом для плотности
+        for (let j = 0; j < 2; j++) {
+          particle(overworld(), "nd:cloud", {
+            x: x + (Math.random() - 0.5) * 10,
+            y: y + (Math.random() - 0.5) * 3,
+            z: z + (Math.random() - 0.5) * 10,
+          });
+        }
       }
       // наковальня суперячейки
       for (const st of S.storms) {
@@ -1652,8 +1661,8 @@ function tickWeatherSimulation() {
         const dx = st.x - p.location.x;
         const dz = st.z - p.location.z;
         if (dx * dx + dz * dz > 45 * 45) continue;
-        for (let i = 0; i < 10; i++) {
-          particle(overworld(), "nd:cloud", { x: st.x + (Math.random() - 0.5) * 12, y: 118 + Math.random() * 6, z: st.z + (Math.random() - 0.5) * 12 });
+        for (let i = 0; i < 6; i++) {
+          particle(overworld(), "nd:cloud", { x: st.x + (Math.random() - 0.5) * 14, y: 118 + Math.random() * 4, z: st.z + (Math.random() - 0.5) * 14 });
         }
       }
     }
@@ -2242,8 +2251,8 @@ function windDegrees() {
   return (((S.atmosphere.windDir / TAU) * 360) + 360) % 360;
 }
 
-function radarMap(player) {
-  const size = 13;
+function radarMapAt(px, pz) {
+  const size = 9;
   const half = Math.floor(size / 2);
   const cells = [];
   for (let z = 0; z < size; z++) {
@@ -2253,14 +2262,14 @@ function radarMap(player) {
   }
   // циклон
   if (S.cyclone) {
-    const cx = Math.round(S.cyclone.x - player.location.x) + half;
-    const cz = Math.round(S.cyclone.z - player.location.z) + half;
-    if (cx >= 0 && cx < size && cz >= 0 && cz < size) cells[cz][cx] = "C";
+    const ccx = Math.round(S.cyclone.x - px) + half;
+    const ccz = Math.round(S.cyclone.z - pz) + half;
+    if (ccx >= 0 && ccx < size && ccz >= 0 && ccz < size) cells[ccz][ccx] = "C";
   }
   // торнадо
   for (const t of S.tornadoes) {
-    const tx = Math.round(t.x - player.location.x) + half;
-    const tz = Math.round(t.z - player.location.z) + half;
+    const tx = Math.round(t.x - px) + half;
+    const tz = Math.round(t.z - pz) + half;
     if (tx >= 0 && tx < size && tz >= 0 && tz < size) cells[tz][tx] = "T";
   }
   // фронт по ветру: линия через центр
@@ -2308,7 +2317,7 @@ async function showRadar(player) {
   if (!isValidPlayer(player)) return;
   const form = new ActionFormData();
   form.title("§bПогодный радар");
-  form.body(radarMap(player));
+  form.body(radarMapAt(player.location.x, player.location.z));
   form.button("OK");
   try {
     await form.show(player);
@@ -2317,15 +2326,90 @@ async function showRadar(player) {
   }
 }
 
+function radarKey(loc, dimId) {
+  return (dimId || "overworld") + "|" + loc.x + "," + loc.y + "," + loc.z;
+}
+
+function addRadarBlock(block) {
+  try {
+    radarBlocks.add(radarKey(block.location, block.dimension.id));
+  } catch (e) {}
+}
+
+function removeRadarBlock(loc, dimId) {
+  radarBlocks.delete(radarKey(loc, dimId));
+}
+
+function ensureRadarDisplay(block) {
+  try {
+    const dim = block.dimension;
+    const loc = block.location;
+    const above = { x: loc.x, y: loc.y + 1, z: loc.z };
+    const signBlock = dim.getBlock(above);
+    if (!signBlock) return;
+    if (signBlock.typeId !== "minecraft:standing_sign" && signBlock.typeId !== "minecraft:air") return;
+    if (signBlock.typeId === "minecraft:air") {
+      const perm = BlockPermutation.resolve("minecraft:standing_sign", { ground_sign_direction: 0 });
+      signBlock.setPermutation(perm);
+    }
+    const comp = signBlock.getComponent("minecraft:sign") || signBlock.getComponent("sign");
+    if (comp && typeof comp.setText === "function") {
+      comp.setText(radarMapAt(loc.x + 0.5, loc.z + 0.5));
+      if (typeof comp.setWaxed === "function") comp.setWaxed(true);
+    }
+  } catch (e) {
+    // пропускаем
+  }
+}
+
+function updateRadarDisplays() {
+  const players = overworldPlayers();
+  // Раз в 100 тиков ищем радары вокруг игроков, чтобы восстановить список после перезагрузки.
+  if (S.tick % 100 === 0) {
+    for (const p of players) {
+      const dim = overworld();
+      const baseX = Math.floor(p.location.x);
+      const baseZ = Math.floor(p.location.z);
+      const baseY = Math.floor(p.location.y);
+      for (let dx = -32; dx <= 32; dx++) {
+        for (let dz = -32; dz <= 32; dz++) {
+          for (let dy = -2; dy <= 3; dy++) {
+            const b = safeBlock(dim, baseX + dx, baseY + dy, baseZ + dz);
+            if (b && b.typeId === "nd:weather_radar") addRadarBlock(b);
+          }
+        }
+      }
+    }
+  }
+  // Обновляем таблички над всеми известными радарами.
+  for (const key of [...radarBlocks]) {
+    const parts = key.split("|");
+    if (parts.length !== 2) { radarBlocks.delete(key); continue; }
+    const coords = parts[1].split(",");
+    if (coords.length !== 3) { radarBlocks.delete(key); continue; }
+    const x = Number(coords[0]);
+    const y = Number(coords[1]);
+    const z = Number(coords[2]);
+    const dim = overworld();
+    const block = safeBlock(dim, x, y, z);
+    if (!block || block.typeId !== "nd:weather_radar") { radarBlocks.delete(key); continue; }
+    ensureRadarDisplay(block);
+  }
+}
+
+function windCardinal(deg) {
+  const dirs = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"];
+  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return dirs[idx];
+}
+
 function showInstrument(player, id) {
   if (!isValidPlayer(player)) return;
   const f = sampleField(player.location.x, player.location.z);
-  if (id === "nd:weather_radar") {
-    showRadar(player);
-    return;
-  }
   if (id === "nd:anemometer") {
-    actionbar(player, "§bАнемометр: " + (f.windSpeed * 100).toFixed(1) + " / " + (((f.windDir / TAU) * 360 + 360) % 360).toFixed(0) + "°");
+    const deg = (((f.windDir / TAU) * 360) + 360) % 360;
+    const ms = (f.windSpeed * 20).toFixed(1);
+    actionbar(player, "§bАнемометр: ветер " + ms + " м/с, " + windCardinal(deg));
     return;
   }
   if (id === "nd:barometer") {
@@ -2335,7 +2419,7 @@ function showInstrument(player, id) {
     return;
   }
   if (id === "nd:thermometer") {
-    actionbar(player, "§bТермометр: " + f.temperature.toFixed(1) + " C");
+    actionbar(player, "§bТермометр: " + f.temperature.toFixed(1) + " °C");
     return;
   }
   if (id === "nd:hygrometer") {
@@ -2372,6 +2456,7 @@ world.afterEvents.playerLeave.subscribe((ev) => {
 });
 
 const menuOpenedAt = new Map();
+const radarBlocks = new Set();
 
 function remoteUse(player) {
   if (!isValidPlayer(player)) return;
@@ -2392,7 +2477,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
       system.run(() => remoteUse(player));
       return;
     }
-    if (id === "nd:weather_radar" || id === "nd:anemometer" || id === "nd:barometer" || id === "nd:thermometer" || id === "nd:hygrometer") {
+    if (id === "nd:anemometer" || id === "nd:barometer" || id === "nd:thermometer" || id === "nd:hygrometer") {
       system.run(() => showInstrument(player, id));
     }
   } catch (e) {
@@ -2411,10 +2496,27 @@ world.afterEvents.itemUseOn.subscribe((ev) => {
   }
 });
 
+world.afterEvents.playerPlaceBlock.subscribe((ev) => {
+  try {
+    if (ev.block && ev.block.typeId === "nd:weather_radar") addRadarBlock(ev.block);
+  } catch (e) {}
+});
+
+world.afterEvents.blockBreak.subscribe((ev) => {
+  try {
+    const b = ev.block;
+    if (b && b.typeId === "nd:weather_radar") {
+      removeRadarBlock(b.location, b.dimension.id);
+      const above = b.dimension.getBlock({ x: b.location.x, y: b.location.y + 1, z: b.location.z });
+      if (above && above.typeId === "minecraft:standing_sign") above.setPermutation(BlockPermutation.resolve("minecraft:air"));
+    }
+  } catch (e) {}
+});
+
 world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   try {
     const id = ev.block.typeId;
-    if (id !== "nd:weather_radar" && id !== "nd:anemometer" && id !== "nd:barometer" && id !== "nd:thermometer" && id !== "nd:hygrometer") return;
+    if (id !== "nd:anemometer" && id !== "nd:barometer" && id !== "nd:thermometer" && id !== "nd:hygrometer") return;
     const player = ev.player;
     system.run(() => showInstrument(player, id));
   } catch (e) {
@@ -2434,6 +2536,7 @@ system.runInterval(() => {
   try {
     if (S.tick % C.ATMOSPHERE_UPDATE_TICKS === 0) updateAtmosphere();
     tickWeatherSimulation();
+    if (S.tick % 20 === 0) updateRadarDisplays();
     // Если игрок уже был в мире в момент загрузки скрипта — приветствуем его.
     if (startupTicks === 40) {
       for (const p of world.getAllPlayers()) greetPlayer(p);
@@ -2447,4 +2550,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 2.3: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.4: " + DISASTER_IDS.join(", "));

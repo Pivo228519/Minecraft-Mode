@@ -306,6 +306,7 @@ def dust(w=32, h=32):
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     items = [
+        ("nd_cloud.png", cloud_puff()),
         ("nd_tornado_funnel.png", tornado_funnel()),
         ("nd_meteor_core.png", meteor_core()),
         ("nd_meteor_trail.png", meteor_trail()),
@@ -319,6 +320,37 @@ def main():
         write_png(path, w, h, rows)
         print("written", path, os.path.getsize(path), "bytes")
 
+
+
+
+def cloud_puff(w=64, h=64):
+    rows = []
+    cx, cy = w / 2.0, h / 2.0
+    for y in range(h):
+        row = []
+        for x in range(w):
+            dx = (x + 0.5 - cx) / (w / 2.0)
+            dy = (y + 0.5 - cy) / (h / 2.0)
+            r = math.hypot(dx, dy)
+            if r > 1.0:
+                row.append((0, 0, 0, 0))
+                continue
+            n = _fbm(x * 0.07 + 2.0, y * 0.07 - 4.0, octaves=5, seed=6123)
+            # soft cloud: dense center, wispy edges
+            dens = (1.0 - r * 0.85) * (0.35 + 0.65 * n)
+            dens = clamp(dens, 0.0, 1.0)
+            # make edges fade
+            edge = clamp(1.0 - r, 0.0, 1.0)
+            dens *= 0.5 + 0.5 * edge
+            # white-gray cloud
+            gray = int(220 + 35 * dens)
+            rr = gray - 8
+            gg = gray
+            bb = gray + 10
+            a = int(clamp(dens * 210, 0, 230))
+            row.append((rr, gg, bb, a))
+        rows.append(row)
+    return rows, w, h
 
 if __name__ == "__main__":
     main()
