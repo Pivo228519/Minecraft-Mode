@@ -6,7 +6,7 @@
     "uuid": "c8725adb-e198-464e-a6ad-984984580594",
     "version": [
       2,
-      5,
+      6,
       0
     ],
     "min_engine_version": [1, 21, 60]
@@ -17,7 +17,7 @@
       "uuid": "34c4a6cd-08bd-459b-b38e-dece88b94cd3",
       "version": [
       2,
-      5,
+      6,
       0
     ],
       "description": "Natural Disasters resource pack (pack names, texts, icon, remote item texture)"

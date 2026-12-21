@@ -3,13 +3,23 @@
   "minecraft:block": {
     "description": {
       "identifier": "nd:hygrometer",
-      "menu_category": { "category": "items" }
+      "menu_category": {
+        "category": "items"
+      }
     },
     "components": {
-      "minecraft:destructible_by_mining": { "seconds_to_destroy": 1.0 },
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 1.0
+      },
       "minecraft:material_instances": {
-        "*": { "texture": "nd_hygrometer", "render_method": "opaque" }
-      }
+        "*": {
+          "texture": "nd_hygrometer",
+          "render_method": "opaque"
+        }
+      },
+      "minecraft:custom_components": [
+        "nd:instrument"
+      ]
     }
   }
 }

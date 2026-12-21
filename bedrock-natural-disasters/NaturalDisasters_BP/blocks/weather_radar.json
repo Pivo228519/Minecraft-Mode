@@ -3,12 +3,19 @@
   "minecraft:block": {
     "description": {
       "identifier": "nd:weather_radar",
-      "menu_category": { "category": "items" }
+      "menu_category": {
+        "category": "items"
+      }
     },
     "components": {
-      "minecraft:destructible_by_mining": { "seconds_to_destroy": 2.0 },
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 2.0
+      },
       "minecraft:material_instances": {
-        "*": { "texture": "nd_weather_radar", "render_method": "opaque" }
+        "*": {
+          "texture": "nd_weather_radar",
+          "render_method": "opaque"
+        }
       }
     }
   }

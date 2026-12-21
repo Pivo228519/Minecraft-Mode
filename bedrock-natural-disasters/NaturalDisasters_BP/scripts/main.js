@@ -25,6 +25,25 @@ import * as C from "./config.js";
 const TAU = Math.PI * 2;
 const OVERWORLD = "minecraft:overworld";
 
+let ndErrorCount = 0;
+function ndError(context, e) {
+  let text = "";
+  try {
+    text = e && (e.stack || e.message) ? String(e.stack || e.message) : String(e);
+  } catch (err) {
+    text = String(err);
+  }
+  console.warn("[NaturalDisasters] " + context + ": " + text);
+  if (ndErrorCount < 25) {
+    ndErrorCount++;
+    try {
+      world.sendMessage(C.CHAT_PREFIX + "§cND error (" + context + "): " + text.slice(0, 150));
+    } catch (err) {
+      // чат ещё не готов — пропускаем
+    }
+  }
+}
+
 // ============================================================================
 //  Вспомогательные функции
 // ============================================================================
@@ -117,11 +136,15 @@ function actionbar(player, text) {
   }
 }
 
+let particleErrorCount = 0;
 function particle(dim, name, loc) {
   try {
     dim.spawnParticle(name, loc);
   } catch (e) {
-    // частица недоступна — пропускаем
+    if (particleErrorCount < 5) {
+      particleErrorCount++;
+      ndError("particle " + name, e);
+    }
   }
 }
 
@@ -1621,6 +1644,104 @@ function strikeLightningFrom(x, z, strength) {
   sound("ambient.weather.thunder", { x: lx + 0.5, y: gy + 1, z: lz + 0.5 }, 0.9 + strength * 0.4, rand(0.8, 1.1));
 }
 
+let cloudGeometryFailed = false;
+let cloudEntities = [];
+
+function cleanupCloudEntities() {
+  try {
+    const dim = overworld();
+    const all = dim.getEntities();
+    for (const e of all) {
+      if (e.typeId === "nd:cloud_plane") {
+        try { e.remove(); } catch (err) {}
+      }
+    }
+  } catch (e) {
+    ndError("cleanup clouds", e);
+  }
+}
+
+function spawnCloudEntity(player) {
+  try {
+    const dim = overworld();
+    const a = Math.random() * TAU;
+    const r = Math.sqrt(Math.random()) * 35;
+    const wind = windAt(player.location.x, player.location.z);
+    const x = player.location.x + Math.cos(a) * r + wind.x * 18;
+    const z = player.location.z + Math.sin(a) * r + wind.z * 18;
+    const y = 96 + Math.random() * 22;
+    const yaw = Math.random() * 360;
+    const e = dim.spawnEntity("nd:cloud_plane", { x: x, y: y, z: z });
+    try { e.addTag("nd:cloud_plane"); } catch (err) {}
+    try { e.teleport({ x: x, y: y, z: z }, { rotation: { x: 0, y: yaw } }); } catch (err) {}
+    return e;
+  } catch (e) {
+    ndError("spawn cloud", e);
+    cloudGeometryFailed = true;
+    return null;
+  }
+}
+
+function tickCloudLayer() {
+  if (cloudGeometryFailed) return;
+  const players = overworldPlayers();
+  if (players.length === 0) return;
+
+  // Убираем мёртвые ссылки.
+  cloudEntities = cloudEntities.filter((e) => {
+    try { return e.isValid(); } catch (err) { return false; }
+  });
+
+  const target = Math.min(18, 6 + players.length * 6);
+
+  // Обновляем существующие облака.
+  const toRemove = [];
+  for (const e of cloudEntities) {
+    let nearest = null;
+    let best = Infinity;
+    for (const p of players) {
+      const dx = p.location.x - e.location.x;
+      const dz = p.location.z - e.location.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; nearest = p; }
+    }
+    if (!nearest || best > 80 * 80) {
+      try { e.remove(); } catch (err) {}
+      toRemove.push(e);
+      continue;
+    }
+    const wind = windAt(e.location.x, e.location.z);
+    const yaw = (function () {
+      try { return e.getRotation().y; } catch (err) { return Math.random() * 360; }
+    })();
+    try {
+      e.teleport(
+        {
+          x: e.location.x + wind.x * 1.4 + (Math.random() - 0.5) * 0.3,
+          y: e.location.y,
+          z: e.location.z + wind.z * 1.4 + (Math.random() - 0.5) * 0.3,
+        },
+        { rotation: { x: 0, y: yaw } }
+      );
+    } catch (err) {
+      ndError("cloud teleport", err);
+      cloudGeometryFailed = true;
+      return;
+    }
+  }
+
+  cloudEntities = cloudEntities.filter((e) => toRemove.indexOf(e) === -1 && e.isValid());
+  // Убираем лишние/удалённые и добираем до target.
+  cloudEntities = cloudEntities.filter((e) => {
+    try { return e.isValid(); } catch (err) { return false; }
+  });
+  while (cloudEntities.length < target && !cloudGeometryFailed) {
+    const ne = spawnCloudEntity(pick(players));
+    if (!ne) break;
+    cloudEntities.push(ne);
+  }
+}
+
 function tickWeatherSimulation() {
   const players = overworldPlayers();
   if (players.length === 0) return;
@@ -1631,71 +1752,9 @@ function tickWeatherSimulation() {
   // Перемещение воздушных масс.
   if (S.tick % 20 === 0) moveStorms();
 
-  // Облака: рваный объёмный слой из кластеров облачных плиток.
-  if (S.tick % 3 === 0) {
-    for (const p of players) {
-      const f = sampleField(p.location.x, p.location.z);
-      const cloudDensity = clamp(f.humidity * (0.35 + f.instability * 0.9), 0, 1);
-      const cloudY = 96 + f.instability * 22;
-      const wind = windAt(p.location.x, p.location.z);
-      const windSpeed = Math.hypot(wind.x, wind.z);
-      const layerSpeed = 28 + windSpeed * 120;
-      const baseCount = Math.round(2 + cloudDensity * 5);
-      for (let i = 0; i < baseCount; i++) {
-        const a = Math.random() * TAU;
-        const r = Math.sqrt(Math.random()) * 40;
-        const driftX = wind.x * layerSpeed;
-        const driftZ = wind.z * layerSpeed;
-        const cx = p.location.x + Math.cos(a) * r + driftX;
-        const cz = p.location.z + Math.sin(a) * r + driftZ;
-        const cy = cloudY + (Math.random() - 0.5) * 4;
-        // кластер из 3-6 плиток разного размера и смещения
-        const tiles = 3 + Math.floor(Math.random() * 4);
-        for (let t = 0; t < tiles; t++) {
-          const ox = (Math.random() - 0.5) * 12;
-          const oz = (Math.random() - 0.5) * 12;
-          const oy = (Math.random() - 0.5) * 3;
-          // плотные тучи темнее: ниже alpha/цвет задаётся текстурой, просто ставим кластер плотнее
-          particle(overworld(), "nd:cloud", { x: cx + ox, y: cy + oy, z: cz + oz });
-        }
-      }
-      // Циклон: облака закручиваются вокруг центра.
-      if (S.cyclone) {
-        const cc = S.cyclone;
-        const dx = cc.x - p.location.x;
-        const dz = cc.z - p.location.z;
-        if (dx * dx + dz * dz < 60 * 60) {
-          const rings = 4;
-          for (let ring = 0; ring < rings; ring++) {
-            const radius = 8 + ring * 7;
-            const baseAngle = (S.tick * 0.05 * cc.strength + ring * 0.9) % TAU;
-            for (let i = 0; i < 3; i++) {
-              const a = baseAngle + (i / 3) * TAU;
-              particle(overworld(), "nd:cloud", {
-                x: cc.x + Math.cos(a) * radius,
-                y: 108 + ring * 2,
-                z: cc.z + Math.sin(a) * radius,
-              });
-            }
-          }
-        }
-      }
-      // Наковальня суперячейки: верх размазан по ветру.
-      for (const st of S.storms) {
-        if (st.type !== "supercell") continue;
-        const dx = st.x - p.location.x;
-        const dz = st.z - p.location.z;
-        if (dx * dx + dz * dz > 50 * 50) continue;
-        for (let i = 0; i < 8; i++) {
-          const spread = 10 + windSpeed * 40;
-          particle(overworld(), "nd:cloud", {
-            x: st.x + (Math.random() - 0.5) * 14 + wind.x * spread,
-            y: 120 + Math.random() * 5,
-            z: st.z + (Math.random() - 0.5) * 14 + wind.z * spread,
-          });
-        }
-      }
-    }
+  // Облака: геометрия-плоскости (сущности), движутся по ветру.
+  if (S.tick % 2 === 0) {
+    tickCloudLayer();
   }
 
   // Осадки: свои частицы в зонах дождя/снега/града.
@@ -1979,6 +2038,7 @@ function greetPlayer(player) {
   const result = giveRemote(player);
   const lines = [];
   lines.push("§aАддон «Природные бедствия» загружен и работает.");
+  lines.push("§aNaturalDisasters 2.6 loaded");
   for (const l of statusLines()) lines.push(l);
   if (result === "given") {
     lines.push(
@@ -2470,7 +2530,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
     try {
       greetPlayer(player);
     } catch (e) {
-      console.warn("[NaturalDisasters] greet: " + e);
+      ndError("greet", e);
     }
   }, 20);
 });
@@ -2511,7 +2571,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
       system.run(() => showInstrument(player, id));
     }
   } catch (e) {
-    // пропускаем
+    ndError("itemUse", e);
   }
 });
 
@@ -2520,16 +2580,24 @@ world.afterEvents.itemUseOn.subscribe((ev) => {
   try {
     if (!ev.source || !isRemoteItem(ev.itemStack)) return;
     const player = ev.source;
-    system.run(() => remoteUse(player));
+    system.run(() => {
+      try {
+        remoteUse(player);
+      } catch (e) {
+        ndError("remoteUse", e);
+      }
+    });
   } catch (e) {
-    // пропускаем
+    ndError("itemUseOn", e);
   }
 });
 
 world.afterEvents.playerPlaceBlock.subscribe((ev) => {
   try {
     if (ev.block && ev.block.typeId === "nd:weather_radar") addRadarBlock(ev.block);
-  } catch (e) {}
+  } catch (e) {
+    ndError("playerPlaceBlock", e);
+  }
 });
 
 world.afterEvents.blockBreak.subscribe((ev) => {
@@ -2540,7 +2608,9 @@ world.afterEvents.blockBreak.subscribe((ev) => {
       const above = b.dimension.getBlock({ x: b.location.x, y: b.location.y + 1, z: b.location.z });
       if (above && above.typeId === "minecraft:standing_sign") above.setPermutation(BlockPermutation.resolve("minecraft:air"));
     }
-  } catch (e) {}
+  } catch (e) {
+    ndError("blockBreak", e);
+  }
 });
 
 world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
@@ -2548,9 +2618,15 @@ world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
     const id = ev.block.typeId;
     if (id !== "nd:anemometer" && id !== "nd:barometer" && id !== "nd:thermometer" && id !== "nd:hygrometer") return;
     const player = ev.player;
-    system.run(() => showInstrument(player, id));
+    system.run(() => {
+      try {
+        showInstrument(player, id);
+      } catch (e) {
+        ndError("showInstrument", e);
+      }
+    });
   } catch (e) {
-    // пропускаем
+    ndError("playerInteractWithBlock", e);
   }
 });
 
@@ -2567,6 +2643,10 @@ system.runInterval(() => {
     if (S.tick % C.ATMOSPHERE_UPDATE_TICKS === 0) updateAtmosphere();
     tickWeatherSimulation();
     if (S.tick % 20 === 0) updateRadarDisplays();
+    // Очистка старых облачных сущностей после перезагрузки скрипта.
+    if (startupTicks === 5) {
+      cleanupCloudEntities();
+    }
     // Если игрок уже был в мире в момент загрузки скрипта — приветствуем его.
     if (startupTicks === 40) {
       for (const p of world.getAllPlayers()) greetPlayer(p);
@@ -2576,8 +2656,57 @@ system.runInterval(() => {
     else if (S.state === "warning") warningTick();
     else if (S.state === "active") activeTick();
   } catch (e) {
-    console.warn("[NaturalDisasters] main: " + e);
+    ndError("main", e);
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 2.5: " + DISASTER_IDS.join(", "));
+// Регистрация кастомных компонентов (надёжный путь для телефонов).
+try {
+  system.beforeEvents.startup.subscribe((initEvent) => {
+    try {
+      initEvent.itemComponentRegistry.registerCustomComponent("nd:remote", {
+        onUse(event) {
+          try {
+            const player = event.source;
+            if (player) {
+              system.run(() => {
+                try {
+                  remoteUse(player);
+                } catch (e) {
+                  ndError("nd:remote onUse", e);
+                }
+              });
+            }
+          } catch (e) {
+            ndError("nd:remote onUse", e);
+          }
+        },
+      });
+      initEvent.blockComponentRegistry.registerCustomComponent("nd:instrument", {
+        onPlayerInteract(event) {
+          try {
+            const player = event.player;
+            const block = event.block;
+            if (player && block) {
+              system.run(() => {
+                try {
+                  showInstrument(player, block.typeId);
+                } catch (e) {
+                  ndError("nd:instrument interact", e);
+                }
+              });
+            }
+          } catch (e) {
+            ndError("nd:instrument interact", e);
+          }
+        },
+      });
+    } catch (e) {
+      ndError("register components", e);
+    }
+  });
+} catch (e) {
+  ndError("startup subscribe", e);
+}
+
+console.log("[NaturalDisasters] loaded 2.6: " + DISASTER_IDS.join(", "));
