@@ -3,13 +3,23 @@
   "minecraft:item": {
     "description": {
       "identifier": "nd:barometer",
-      "menu_category": { "category": "items" }
+      "menu_category": {
+        "category": "items"
+      }
     },
     "components": {
       "minecraft:max_stack_size": 1,
-      "minecraft:icon": { "textures": { "default": "nd_barometer" } },
-      "minecraft:display_name": { "value": "item.nd:barometer.name" },
-      "minecraft:block_placer": { "block": "nd:barometer" }
+      "minecraft:icon": {
+        "textures": {
+          "default": "nd_barometer"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.nd:barometer.name"
+      },
+      "minecraft:block_placer": {
+        "block": "nd:barometer"
+      }
     }
   }
 }
