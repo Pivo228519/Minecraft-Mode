@@ -120,7 +120,7 @@ for name,(art,colors) in icons.items():
     png(path, fill(art,colors))
     print("written",path,os.path.getsize(path),"bytes")
 # block textures reuse item icons
-for name in ["nd_weather_radar","nd_anemometer"]:
+for name in ["nd_weather_radar","nd_anemometer","nd_barometer","nd_thermometer","nd_hygrometer"]:
     src=os.path.join(ROOT,"NaturalDisasters_RP","textures","items",name+".png")
     dst=os.path.join(ROOT,"NaturalDisasters_RP","textures","blocks",name+".png")
     os.makedirs(os.path.dirname(dst),exist_ok=True)

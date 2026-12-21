@@ -1,0 +1,15 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:block": {
+    "description": {
+      "identifier": "nd:hygrometer",
+      "menu_category": { "category": "items" }
+    },
+    "components": {
+      "minecraft:destructible_by_mining": { "seconds_to_destroy": 1.0 },
+      "minecraft:material_instances": {
+        "*": { "texture": "nd_hygrometer", "render_method": "opaque" }
+      }
+    }
+  }
+}

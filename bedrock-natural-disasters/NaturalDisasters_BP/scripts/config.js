@@ -50,10 +50,10 @@ export const TORNADO_ENABLED = true;        // включить торнадо
 export const TORNADO_WEIGHT = 4;            // шанс выбора (чем больше, тем чаще)
 export const TORNADO_DURATION_SECONDS = 90; // сколько живёт торнадо
 export const TORNADO_START_DISTANCE = 35;   // на каком расстоянии появляется от игрока
-export const TORNADO_SPEED = 0.14;          // скорость движения воронки (блоков за тик)
+export const TORNADO_SPEED = 0.35;          // скорость движения воронки (блоков за тик) — быстрее, чем идёт игрок, но без преследования
 export const TORNADO_TURN_SPEED = 0.03;     // скорость поворота (радиан за тик)
-export const TORNADO_CHASE = 0.5;           // 0..1 — насколько торнадо тянется к игроку
-export const TORNADO_RADIUS = 6;            // радиус воронки (где ломаются блоки)
+export const TORNADO_CHASE = 0.0;           // торнадо не преследует игрока
+export const TORNADO_RADIUS = 7;            // радиус воронки (где ломаются блоки)
 export const TORNADO_HEIGHT = 14;           // высота воронки над землёй
 export const TORNADO_BLOCKS_PER_TICK = 6;   // сколько блоков ломает за тик (меньше = легче телефону)
 export const TORNADO_PULL_RADIUS = 11;      // с какого расстояния засасывает
