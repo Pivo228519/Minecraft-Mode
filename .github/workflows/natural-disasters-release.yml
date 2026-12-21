@@ -19,7 +19,15 @@ jobs:
       - name: Upload NaturalDisasters.mcaddon to tag bedrock-natural-disasters-2.2
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release upload bedrock-natural-disasters-2.2
-          bedrock-natural-disasters/NaturalDisasters.mcaddon
-          --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          if ! gh release view bedrock-natural-disasters-2.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create bedrock-natural-disasters-2.2 \
+              bedrock-natural-disasters/NaturalDisasters.mcaddon \
+              --title "Natural Disasters 2.2" \
+              --notes "Natural Disasters addon 2.2: weather simulation, EF tornado classes, instruments as blocks." \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh release upload bedrock-natural-disasters-2.2 \
+              bedrock-natural-disasters/NaturalDisasters.mcaddon \
+              --clobber --repo "$GITHUB_REPOSITORY"
+          fi
