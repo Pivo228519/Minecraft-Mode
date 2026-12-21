@@ -404,8 +404,15 @@ const S = {
   cyclone: null,
   meteor: null,
   quake: null,
-  nextLightningTick: 0, // для грозы
-  nextWeatherTick: 0, // для грозы
+  storms: [],
+  fronts: [],
+  nextStormTick: null,
+  nextFrontTick: null,
+  nextCycloneTick: null,
+  windGustTick: 0,
+  precipTick: 0,
+  cloudTick: 0,
+  groundTick: 0,
 };
 
 function firstDelayTicks() {
@@ -697,39 +704,12 @@ function timeOfDay() {
 }
 
 function startCyclone(preferred) {
-  const players = overworldPlayers();
-  let player = preferred && players.indexOf(preferred) >= 0 ? preferred : pick(players);
-  const cx = player ? player.location.x : 0;
-  const cz = player ? player.location.z : 0;
-  setWeather(WeatherType.Thunder, Math.max(200, (S.timer || 300) + 100));
-  S.cyclone = {
-    x: cx,
-    z: cz,
-    isSquall: false,
-    isSupercell: false,
-    angle: Math.random() * TAU,
-    gustEndTick: 0,
-    nextGustTick: S.tick + randInt(5, 10) * 20,
-    nextLightningTick: S.tick + 60,
-    nextWeatherTick: S.tick + 100,
-    nextMeteorTick: S.tick + 40,
-    leafBudget: 0,
-    tornadoTarget: C.CYCLONE_TORNADO_COUNT_MIN,
-    effectTick: S.tick + C.CYCLONE_SCREEN_DARKNESS_TICKS,
-  };
-  // тревожный экранный эффект и уведомление
-  for (const p of players) {
-    actionbar(p, "§9Аномальный циклон приближается");
-    try {
-      p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.7 });
-    } catch (e) {
-      // пропускаем
-    }
+  spawnCycloneSim();
+  if (S.cyclone) {
+    S.cyclone.isSquall = false;
+    S.cyclone.isSupercell = false;
   }
-  msg("§9Аномальный циклон приближается! Он движется за игроком и несёт торнадо и метеориты.");
-  sound("ambient.weather.thunder", { x: cx, y: 64, z: cz }, 1.2, 0.6);
-  // создаём 2-4 торнадо внутри циклона
-  maintainCycloneTornadoes();
+  msg("§9Циклон обрушился на мир! Вращающаяся система с дождевыми полосами.");
 }
 
 // Молния рядом со случайным игроком.
@@ -799,83 +779,47 @@ function tickCyclone() {
   const players = overworldPlayers();
   if (players.length === 0) return;
 
-  const intensity = cycloneIntensity();
-
-  // --- эпицентр циклона преследует игрока ---
-  let targetPlayer = null;
-  let best = Infinity;
-  for (const p of players) {
-    const dx = p.location.x - c.x;
-    const dz = p.location.z - c.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < best) {
-      best = d2;
-      targetPlayer = p;
-    }
-  }
-  if (targetPlayer) {
-    const dx = targetPlayer.location.x - c.x;
-    const dz = targetPlayer.location.z - c.z;
-    const dist = Math.sqrt(dx * dx + dz * dz);
-    if (dist > 0.5) {
-      const speed = C.CYCLONE_MOVE_SPEED * intensity;
-      c.x += (dx / dist) * Math.min(speed, dist);
-      c.z += (dz / dist) * Math.min(speed, dist);
-    }
-  }
-
-  // ветер медленно меняет направление
-  c.angle += (Math.random() - 0.5) * 0.02;
-  const wx = Math.sin(c.angle);
-  const wz = Math.cos(c.angle);
-
-  // порывы
+  // Вращающийся ветер циклона.
+  c.angle += 0.02 * c.strength;
   if (S.tick >= c.nextGustTick) {
     c.gustEndTick = S.tick + 60;
     c.nextGustTick = S.tick + Math.round(C.CYCLONE_GUST_INTERVAL_SECONDS * 20);
     for (const p of players) actionbar(p, "§bПорыв ветра!");
   }
   const gusting = S.tick < c.gustEndTick;
-  const strength = (gusting ? C.CYCLONE_GUST_STRENGTH : C.CYCLONE_WIND_STRENGTH) * intensity;
+  const strength = (gusting ? C.CYCLONE_GUST_STRENGTH : C.CYCLONE_WIND_STRENGTH) * c.strength;
 
-  // --- ветер толкает игрока и мобов (каждые 2 тика) ---
   if (S.tick % 2 === 0) {
     for (const p of players) {
       let entities = [];
       try {
-        entities = dim.getEntities({
-          location: { x: c.x, y: p.location.y, z: c.z },
-          maxDistance: C.CYCLONE_WIND_RADIUS,
-          excludeTypes: ["minecraft:item", "minecraft:xp_orb"],
-        });
+        entities = dim.getEntities({ location: { x: c.x, y: p.location.y, z: c.z }, maxDistance: C.CYCLONE_WIND_RADIUS, excludeTypes: ["minecraft:item", "minecraft:xp_orb"] });
       } catch (e) {
         entities = [];
       }
       for (const e of entities) {
         if (!e.isValid()) continue;
         if (e.typeId === "minecraft:player" && !canBeHurt(e)) continue;
-        const s = strength * rand(0.8, 1.2);
-        pushEntity(e, wx * s, wz * s, gusting ? 0.012 : 0);
+        const dx = e.location.x - c.x;
+        const dz = e.location.z - c.z;
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist < 0.5) continue;
+        const wx = (-dz / dist) * strength;
+        const wz = (dx / dist) * strength;
+        pushEntity(e, wx, wz, gusting ? 0.012 : 0);
       }
     }
   }
 
-  // --- тёмное небо, ливень и гром (погода «Thunder») ---
-  if (S.tick >= c.nextWeatherTick) {
-    c.nextWeatherTick = S.tick + 100;
-    setWeather(WeatherType.Thunder, Math.max(200, (S.timer || 300) + 100));
-  }
-
-  // --- молнии (чаще ночью и с ростом интенсивности) ---
+  // Молнии и листва.
   if (S.tick >= c.nextLightningTick) {
-    const minSec = Math.max(2, Math.round(C.CYCLONE_LIGHTNING_INTERVAL_MIN_SECONDS / intensity));
-    const maxSec = Math.max(minSec + 1, Math.round(C.CYCLONE_LIGHTNING_INTERVAL_MAX_SECONDS / intensity));
+    const minSec = Math.max(2, Math.round(C.CYCLONE_LIGHTNING_INTERVAL_MIN_SECONDS / c.strength));
+    const maxSec = Math.max(minSec + 1, Math.round(C.CYCLONE_LIGHTNING_INTERVAL_MAX_SECONDS / c.strength));
     c.nextLightningTick = S.tick + randInt(minSec, maxSec) * 20;
     strikeLightning(players, C.CYCLONE_LIGHTNING_RADIUS_MIN, C.CYCLONE_LIGHTNING_RADIUS_MAX);
   }
 
-  // --- ветер срывает листву и траву ---
-  c.leafBudget += (C.CYCLONE_LEAVES_PER_SECOND * players.length * intensity) / 20;
+  c.leafBudget += (C.CYCLONE_LEAVES_PER_SECOND * players.length * c.strength) / 20;
   let guard = 0;
   while (c.leafBudget >= 1 && guard < 8) {
     c.leafBudget -= 1;
@@ -884,7 +828,7 @@ function tickCyclone() {
   }
   if (c.leafBudget > 16) c.leafBudget = 16;
 
-  // --- поддерживаем 2-4 торнадо внутри циклона (не для шквала) ---
+  // Торнадо внутри циклона (кроме шквала).
   if (!c.isSquall) {
     maintainCycloneTornadoes();
     tickTornadoes();
@@ -892,15 +836,9 @@ function tickCyclone() {
     S.tornadoes = [];
   }
 
-  // --- метеориты во время циклона ---
-  if (S.meteor) {
-    // масштабируем интервал метеоритов через monkey? tickMeteorShower uses C; adjust nextSpawnTick when needed is hard; instead call as is.
-    tickMeteorShower();
-  }
-
-  // --- частицы крутящихся облаков/воронок вокруг эпицентра ---
+  // Частицы спиральных полос циклона.
   if (S.tick % 2 === 0) {
-    const baseAngle = (S.tick * 0.08 * intensity) % TAU;
+    const baseAngle = (S.tick * 0.08 * c.strength) % TAU;
     for (let ring = 0; ring < 3; ring++) {
       const r = 4 + ring * 5;
       const y = (players[0] ? players[0].location.y : 64) + 2 + ring * 2;
@@ -912,24 +850,6 @@ function tickCyclone() {
           z: c.z + Math.sin(a) * r,
         });
       }
-    }
-  }
-  if (S.tick % 3 === 0) {
-    for (const p of players) {
-      const a = Math.random() * TAU;
-      const r = rand(2, 10);
-      const x = p.location.x + Math.cos(a) * r;
-      const z = p.location.z + Math.sin(a) * r;
-      particle(dim, "nd:cyclone_wind", {
-        x: x,
-        y: p.location.y + rand(0.5, 3),
-        z: z,
-      });
-      particle(dim, "nd:dust", {
-        x: x + wx * 2.5,
-        y: p.location.y + rand(0.5, 3),
-        z: z + wz * 2.5,
-      });
     }
   }
   if (S.tick % 40 === 0) {
@@ -989,7 +909,7 @@ function endSupercell() {
 // ============================================================================
 
 function startThunderstorm() {
-  setWeather(WeatherType.Thunder, Math.max(200, S.timer + 100));
+  clearWeather();
   S.nextLightningTick = S.tick + 20;
   S.nextWeatherTick = S.tick + 100;
 }
@@ -1000,7 +920,7 @@ function tickThunderstorm() {
 
   if (S.tick >= S.nextWeatherTick) {
     S.nextWeatherTick = S.tick + 100;
-    setWeather(WeatherType.Thunder, Math.max(200, S.timer + 100));
+    clearWeather();
   }
   if (S.tick >= S.nextLightningTick) {
     S.nextLightningTick =
@@ -1474,8 +1394,370 @@ function updateAtmosphere() {
   a.instability = clamp(a.humidity * (a.temperature / 20) - (a.pressure - 1000) / 30, 0, 1);
   a.windDir += (Math.random() - 0.5) * 0.05;
   a.windSpeed = 0.05 + a.instability * 0.25 + Math.random() * 0.03;
+
+  // Автоматическое рождение воздушных масс и штормов из поля.
+  if (S.nextStormTick === null) S.nextStormTick = S.tick + randInt(20, 60) * 20;
+  if (S.tick >= S.nextStormTick) {
+    S.nextStormTick = S.tick + randInt(30, 90) * 20;
+    spawnStormCell();
+  }
+  if (S.fronts.length < 2 && Math.random() < 0.03) spawnFront();
+  if (!S.cyclone && Math.random() < 0.006 * (a.instability + 0.25) && isEnabled("cyclone")) spawnCycloneSim();
+  S.storms = S.storms.filter((s) => s.age < s.duration);
+  S.fronts = S.fronts.filter((f) => f.age < 20 * 600);
 }
 
+
+function windAt(x, z) {
+  const t = S.tick / 100;
+  let wx = Math.sin((z + x) / 47 + t * 0.07) * 0.12 + Math.cos((x - z) / 31 + t * 0.05) * 0.08;
+  let wz = Math.cos((x - z) / 43 + t * 0.06) * 0.12 + Math.sin((z + x) / 29 + t * 0.04) * 0.08;
+  if (S.cyclone) {
+    const dx = x - S.cyclone.x;
+    const dz = z - S.cyclone.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist > 0.1 && dist < 48) {
+      const swirl = 0.18 / (1 + dist / 12);
+      wx += (-dz / dist) * swirl;
+      wz += (dx / dist) * swirl;
+      // притяжение к центру циклона
+      wx -= (dx / dist) * 0.04;
+      wz -= (dz / dist) * 0.04;
+    }
+  }
+  for (const st of S.storms) {
+    const dx = x - st.x;
+    const dz = z - st.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist < 35) {
+      const gust = st.strength * 0.08 * (1 - dist / 35);
+      wx += (Math.random() - 0.5) * gust;
+      wz += (Math.random() - 0.5) * gust;
+    }
+  }
+  return { x: wx, z: wz };
+}
+
+function sampleField(x, z) {
+  const a = S.atmosphere;
+  const t = S.tick / 100;
+  let temperature = a.temperature + 4 * Math.sin(x / 60 + t * 0.03) + 3 * Math.cos(z / 50 - t * 0.02);
+  let humidity = clamp(a.humidity + 0.18 * Math.sin((x + z) / 40 + t * 0.04), 0.1, 0.95);
+  let pressure = a.pressure + 6 * Math.sin(x / 70 + t * 0.02) - 4 * Math.cos(z / 55 + t * 0.03);
+  let instability = a.instability;
+  if (S.cyclone) {
+    const dx = x - S.cyclone.x;
+    const dz = z - S.cyclone.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist < S.cyclone.bandRadius + 10) {
+      pressure -= 18 * (1 - dist / (S.cyclone.bandRadius + 10));
+      humidity = clamp(humidity + 0.25 * (1 - dist / (S.cyclone.bandRadius + 10)), 0.1, 0.95);
+      instability = clamp(instability + 0.35 * (1 - dist / (S.cyclone.bandRadius + 10)), 0, 1);
+    }
+  }
+  for (const f of S.fronts) {
+    // расстояние до линии фронта
+    const nx = Math.cos(f.angle);
+    const nz = Math.sin(f.angle);
+    const dist = Math.abs((x - f.x) * nx + (z - f.z) * nz);
+    if (dist < 6) {
+      instability = clamp(instability + 0.4 * (1 - dist / 6), 0, 1);
+      humidity = clamp(humidity + 0.2 * (1 - dist / 6), 0.1, 0.95);
+    }
+  }
+  for (const st of S.storms) {
+    const dx = x - st.x;
+    const dz = z - st.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist < 30) {
+      instability = clamp(instability + st.strength * 0.35 * (1 - dist / 30), 0, 1);
+      humidity = clamp(humidity + 0.2 * (1 - dist / 30), 0.1, 0.95);
+    }
+  }
+  const w = windAt(x, z);
+  const speed = Math.hypot(w.x, w.z);
+  return {
+    temperature: temperature,
+    humidity: humidity,
+    pressure: pressure,
+    instability: instability,
+    windX: w.x,
+    windZ: w.z,
+    windSpeed: speed,
+    windDir: Math.atan2(w.x, w.z),
+  };
+}
+
+function spawnStormCell() {
+  if (!modEnabled()) return;
+  const players = overworldPlayers();
+  if (players.length === 0) return;
+  const p = pick(players);
+  const f = sampleField(p.location.x, p.location.z);
+  if (f.instability < 0.15 && Math.random() > 0.35) return;
+  const types = [];
+  if (isEnabled("thunderstorm")) types.push("thunderstorm");
+  if (isEnabled("squall")) types.push("squall");
+  if (f.instability > 0.55 && isEnabled("supercell")) types.push("supercell");
+  if (types.length === 0) return;
+  const type = pick(types);
+  const angle = Math.random() * TAU;
+  const r = rand(24, 52);
+  const x = p.location.x + Math.cos(angle) * r;
+  const z = p.location.z + Math.sin(angle) * r;
+  const duration = (type === "supercell" ? C.SUPERCELL_DURATION_SECONDS : type === "squall" ? C.SQUALL_DURATION_SECONDS : C.THUNDERSTORM_DURATION_SECONDS) * 20;
+  S.storms.push({
+    type: type,
+    x: x,
+    z: z,
+    strength: 0.45 + Math.random() * 0.5,
+    age: 0,
+    duration: duration,
+    lightningTimer: randInt(20, 60),
+    tornadoTimer: type === "supercell" ? randInt(100, 220) : 999999,
+  });
+}
+
+function spawnFront() {
+  const players = overworldPlayers();
+  if (players.length === 0) return;
+  const p = pick(players);
+  const angle = Math.random() * TAU;
+  const r = rand(30, 60);
+  S.fronts.push({
+    type: Math.random() < 0.5 ? "cold" : "warm",
+    x: p.location.x + Math.cos(angle) * r,
+    z: p.location.z + Math.sin(angle) * r,
+    angle: angle + Math.PI / 2,
+    speed: 0.015 + Math.random() * 0.025,
+    age: 0,
+  });
+}
+
+function spawnCycloneSim() {
+  const players = overworldPlayers();
+  if (players.length === 0) return;
+  const p = pick(players);
+  const angle = Math.random() * TAU;
+  const r = rand(45, 75);
+  S.cyclone = {
+    x: p.location.x + Math.cos(angle) * r,
+    z: p.location.z + Math.sin(angle) * r,
+    angle: angle,
+    strength: 0.8 + Math.random() * 0.4,
+    age: 0,
+    duration: C.CYCLONE_DURATION_SECONDS * 20,
+    eye: 7,
+    bandRadius: 26,
+    isSquall: false,
+    isSupercell: false,
+    tornadoTarget: 0,
+    gustEndTick: 0,
+    nextGustTick: S.tick + randInt(5, 10) * 20,
+    nextLightningTick: S.tick + 40,
+    leafBudget: 0,
+  };
+  msg("§9Циклон формируется: вращающаяся система с дождевыми полосами.");
+  maintainCycloneTornadoes();
+}
+
+function moveStorms() {
+  for (const st of S.storms) {
+    st.age += 20;
+    const w = windAt(st.x, st.z);
+    st.x += w.x * 0.35 * 20;
+    st.z += w.z * 0.35 * 20;
+    st.strength = clamp(st.strength + (Math.random() - 0.5) * 0.02, 0.3, 1.2);
+    if (st.type === "supercell" && --st.tornadoTimer <= 0) {
+      st.tornadoTimer = randInt(120, 260);
+      if (isEnabled("tornado")) {
+        const t = makeTornado(null, st.x, st.z, windAt(st.x, st.z).x > 0 ? Math.atan2(windAt(st.x, st.z).x, windAt(st.x, st.z).z) : S.atmosphere.windDir);
+        if (t) S.tornadoes.push(t);
+      }
+    }
+    if (--st.lightningTimer <= 0) {
+      st.lightningTimer = Math.max(20, Math.round((6 - st.strength * 4) * 20));
+      strikeLightningFrom(st.x, st.z, st.strength);
+    }
+  }
+  for (const f of S.fronts) {
+    f.age += 20;
+    const nx = Math.cos(f.angle);
+    const nz = Math.sin(f.angle);
+    f.x += nx * f.speed * 20;
+    f.z += nz * f.speed * 20;
+  }
+  if (S.cyclone) {
+    const c = S.cyclone;
+    c.age += 20;
+    const w = windAt(c.x, c.z);
+    c.x += w.x * 0.25 * 20;
+    c.z += w.z * 0.25 * 20;
+    c.angle += 0.02 * c.strength;
+    if (c.age >= c.duration) {
+      endCyclone();
+    } else {
+      maintainCycloneTornadoes();
+    }
+  }
+}
+
+function strikeLightningFrom(x, z, strength) {
+  const dim = overworld();
+  const players = overworldPlayers();
+  if (players.length === 0) return;
+  const a = rand(0, TAU);
+  const r = rand(2, 18);
+  const lx = Math.floor(x + Math.cos(a) * r);
+  const lz = Math.floor(z + Math.sin(a) * r);
+  const gy = topY(dim, lx, lz);
+  if (gy === undefined) return;
+  try {
+    dim.spawnEntity("minecraft:lightning_bolt", { x: lx + 0.5, y: gy + 1, z: lz + 0.5 });
+  } catch (e) {}
+  for (let i = 0; i < 3; i++) {
+    particle(dim, "nd:lightning", { x: lx + 0.5, y: gy + 1 + i * 1.2, z: lz + 0.5 });
+  }
+  sound("ambient.weather.thunder", { x: lx + 0.5, y: gy + 1, z: lz + 0.5 }, 0.9 + strength * 0.4, rand(0.8, 1.1));
+}
+
+function tickWeatherSimulation() {
+  const players = overworldPlayers();
+  if (players.length === 0) return;
+
+  // Погода всегда clear: ванильные облака и дождь не используем.
+  if (S.tick % 100 === 0) clearWeather();
+
+  // Перемещение воздушных масс.
+  if (S.tick % 20 === 0) moveStorms();
+
+  // Облака: собственный слой, движется с ветром.
+  if (S.tick % 2 === 0) {
+    for (const p of players) {
+      const f = sampleField(p.location.x, p.location.z);
+      const cloudDensity = clamp(f.humidity * (0.4 + f.instability * 0.8), 0, 1);
+      const cloudY = 95 + f.instability * 25;
+      const count = Math.round(8 + cloudDensity * 18);
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * TAU;
+        const r = Math.sqrt(Math.random()) * 36;
+        const x = p.location.x + Math.cos(a) * r + windAt(p.location.x, p.location.z).x * 20;
+        const z = p.location.z + Math.sin(a) * r + windAt(p.location.x, p.location.z).z * 20;
+        const y = cloudY + (Math.random() - 0.5) * 6;
+        particle(overworld(), "nd:cloud", { x: x, y: y, z: z });
+      }
+      // наковальня суперячейки
+      for (const st of S.storms) {
+        if (st.type !== "supercell") continue;
+        const dx = st.x - p.location.x;
+        const dz = st.z - p.location.z;
+        if (dx * dx + dz * dz > 45 * 45) continue;
+        for (let i = 0; i < 10; i++) {
+          particle(overworld(), "nd:cloud", { x: st.x + (Math.random() - 0.5) * 12, y: 118 + Math.random() * 6, z: st.z + (Math.random() - 0.5) * 12 });
+        }
+      }
+    }
+  }
+
+  // Осадки: свои частицы в зонах дождя/снега/града.
+  if (S.tick % 1 === 0) {
+    for (const p of players) {
+      const f = sampleField(p.location.x, p.location.z);
+      const precip = f.humidity > 0.62 && (f.instability > 0.25 || S.storms.length > 0);
+      if (!precip) continue;
+      const dim = overworld();
+      const wind = windAt(p.location.x, p.location.z);
+      const rainType = f.temperature < 2 ? "snow" : (f.instability > 0.75 ? "hail" : "rain");
+      const density = clamp((f.humidity - 0.55) * 2 + f.instability * 0.8, 0.2, 1.2);
+      const count = Math.round(12 + density * 28);
+      for (let i = 0; i < count; i++) {
+        const x = p.location.x + (Math.random() - 0.5) * 24;
+        const z = p.location.z + (Math.random() - 0.5) * 24;
+        const y = p.location.y + 8 + Math.random() * 12;
+        const id = rainType === "snow" ? "nd:snow" : rainType === "hail" ? "nd:hail" : "nd:rain";
+        particle(dim, id, { x: x, y: y, z: z });
+        // снос осадков ветром
+        if (Math.random() < 0.3) particle(dim, id, { x: x + wind.x * 8, y: y - 2, z: z + wind.z * 8 });
+      }
+      // брызги на земле
+      if (S.tick % 4 === 0) {
+        for (let i = 0; i < 6; i++) {
+          const x = p.location.x + (Math.random() - 0.5) * 16;
+          const z = p.location.z + (Math.random() - 0.5) * 16;
+          const gy = topY(dim, x, z);
+          if (gy !== undefined) particle(dim, "nd:dust", { x: x, y: gy + 0.2, z: z });
+        }
+      }
+    }
+  }
+
+  // Ветер влияет на мир: качает и срывает листву, толкает сущностей.
+  if (S.tick % 2 === 0) {
+    for (const p of players) {
+      const f = sampleField(p.location.x, p.location.z);
+      const w = windAt(p.location.x, p.location.z);
+      const strength = f.windSpeed;
+      if (strength < 0.08) continue;
+      // толчок сущностей
+      let entities = [];
+      try {
+        entities = overworld().getEntities({ location: p.location, maxDistance: 24, excludeTypes: ["minecraft:item", "minecraft:xp_orb"] });
+      } catch (e) {
+        entities = [];
+      }
+      for (const e of entities) {
+        if (!e.isValid()) continue;
+        if (e.typeId === "minecraft:player" && !canBeHurt(e)) continue;
+        pushEntity(e, w.x * strength * 0.6, w.z * strength * 0.6, strength > 0.2 ? 0.01 : 0);
+      }
+      // срыв листвы/травы
+      let guard = 0;
+      while (guard < 3) {
+        guard++;
+        const a2 = Math.random() * TAU;
+        const r = Math.sqrt(Math.random()) * 14;
+        const x = Math.floor(p.location.x + Math.cos(a2) * r);
+        const z = Math.floor(p.location.z + Math.sin(a2) * r);
+        const gy = topY(overworld(), x, z);
+        if (gy === undefined) continue;
+        const b = safeBlock(overworld(), x, gy, z);
+        if (!b) continue;
+        if (isCycloneBreakable(b.typeId) && Math.random() < 0.35 + strength * 0.5) {
+          try {
+            b.setType("minecraft:air");
+            particle(overworld(), "nd:dust", { x: x + 0.5, y: gy + 0.5, z: z + 0.5 });
+          } catch (e) {}
+        }
+        if (isWood(b.typeId) && strength > 0.22 && Math.random() < 0.08) {
+          try {
+            b.setType("minecraft:air");
+            particle(overworld(), "nd:dust", { x: x + 0.5, y: gy + 0.5, z: z + 0.5 });
+          } catch (e) {}
+        }
+      }
+    }
+  }
+
+  // Лужи/снег по погоде (редко, простыми блоками).
+  if (S.tick % 60 === 0) {
+    for (const p of players) {
+      const f = sampleField(p.location.x, p.location.z);
+      if (f.temperature < 1 && f.humidity > 0.7) {
+        const x = Math.floor(p.location.x + (Math.random() - 0.5) * 10);
+        const z = Math.floor(p.location.z + (Math.random() - 0.5) * 10);
+        const gy = topY(overworld(), x, z);
+        if (gy === undefined) continue;
+        const b = safeBlock(overworld(), x, gy, z);
+        const above = safeBlock(overworld(), x, gy + 1, z);
+        if (b && above && above.typeId === "minecraft:air" && (b.typeId === "minecraft:grass_block" || b.typeId === "minecraft:dirt")) {
+          try {
+            above.setType("minecraft:snow_layer");
+          } catch (e) {}
+        }
+      }
+    }
+  }
+}
 function chooseStorm() {
   const a = S.atmosphere;
   if (a.instability > 0.7 && isEnabled("supercell")) return "supercell";
@@ -2017,8 +2299,8 @@ function radarMap(player) {
     }
     lines.push(row);
   }
-  const a = S.atmosphere;
-  lines.push("§7Ветер: " + windDegrees().toFixed(0) + "°, влажность " + Math.round(a.humidity * 100) + "%");
+  const f = sampleField(player.location.x, player.location.z);
+  lines.push("§7Ветер: " + (((f.windDir / TAU) * 360 + 360) % 360).toFixed(0) + "°, влажность " + Math.round(f.humidity * 100) + "%");
   return lines.join("\n");
 }
 
@@ -2037,26 +2319,27 @@ async function showRadar(player) {
 
 function showInstrument(player, id) {
   if (!isValidPlayer(player)) return;
-  const a = S.atmosphere;
+  const f = sampleField(player.location.x, player.location.z);
   if (id === "nd:weather_radar") {
     showRadar(player);
     return;
   }
   if (id === "nd:anemometer") {
-    actionbar(player, "§bАнемометр: " + (a.windSpeed * 100).toFixed(1) + " / " + windDegrees().toFixed(0) + "°");
+    actionbar(player, "§bАнемометр: " + (f.windSpeed * 100).toFixed(1) + " / " + (((f.windDir / TAU) * 360 + 360) % 360).toFixed(0) + "°");
     return;
   }
   if (id === "nd:barometer") {
-    const tendency = a.pressureHistory.length > 5 ? a.pressure - a.pressureHistory[0] : 0;
-    actionbar(player, "§bБарометр: " + a.pressure.toFixed(1) + " hPa " + (tendency >= 0 ? "+" : "") + tendency.toFixed(1));
+    const a = S.atmosphere;
+    const tendency = a.pressureHistory.length > 5 ? f.pressure - a.pressureHistory[0] : 0;
+    actionbar(player, "§bБарометр: " + f.pressure.toFixed(1) + " hPa " + (tendency >= 0 ? "+" : "") + tendency.toFixed(1));
     return;
   }
   if (id === "nd:thermometer") {
-    actionbar(player, "§bТермометр: " + a.temperature.toFixed(1) + " C");
+    actionbar(player, "§bТермометр: " + f.temperature.toFixed(1) + " C");
     return;
   }
   if (id === "nd:hygrometer") {
-    actionbar(player, "§bГигрометр: " + Math.round(a.humidity * 100) + "%");
+    actionbar(player, "§bГигрометр: " + Math.round(f.humidity * 100) + "%");
     return;
   }
 }
@@ -2150,6 +2433,7 @@ system.runInterval(() => {
   startupTicks++;
   try {
     if (S.tick % C.ATMOSPHERE_UPDATE_TICKS === 0) updateAtmosphere();
+    tickWeatherSimulation();
     // Если игрок уже был в мире в момент загрузки скрипта — приветствуем его.
     if (startupTicks === 40) {
       for (const p of world.getAllPlayers()) greetPlayer(p);
@@ -2163,4 +2447,4 @@ system.runInterval(() => {
   }
 }, 1);
 
-console.log("[NaturalDisasters] loaded 2.2: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.3: " + DISASTER_IDS.join(", "));
