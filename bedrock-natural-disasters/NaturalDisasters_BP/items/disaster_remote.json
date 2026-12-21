@@ -16,6 +16,13 @@
       },
       "minecraft:display_name": {
         "value": "item.nd:disaster_remote.name"
+      },
+      "minecraft:custom_components": [
+        "nd:remote"
+      ],
+      "minecraft:use_modifiers": {
+        "use_duration": 0.1,
+        "start_using": "always"
       }
     }
   }

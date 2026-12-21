@@ -1,0 +1,20 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "nd:cloud_plane",
+      "materials": {
+        "default": "entity_alphablend"
+      },
+      "textures": {
+        "default": "textures/particle/nd_cloud"
+      },
+      "geometry": {
+        "default": "geometry.nd_cloud_plane"
+      },
+      "render_controllers": [
+        "controller.render.default"
+      ]
+    }
+  }
+}
