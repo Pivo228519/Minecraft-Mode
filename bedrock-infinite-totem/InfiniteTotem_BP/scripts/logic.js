@@ -27,19 +27,14 @@ export function isOutOfWorldCause(cause) {
   return cause === "selfDestruct" || cause === "void";
 }
 
-export function absorptionAmount(amplifier) {
-  if (typeof amplifier !== "number" || !Number.isFinite(amplifier) || amplifier < 0) {
-    return 0;
-  }
-  return Math.floor(amplifier + 1) * C.ABSORPTION_PER_LEVEL;
-}
-
-export function isFatalDamage(damage, health, absorptionAmplifier) {
-  if (typeof damage !== "number" || !Number.isFinite(damage) || damage <= 0) {
-    return false;
-  }
-  const hp = typeof health === "number" && Number.isFinite(health) ? health : 0;
-  return damage >= hp + absorptionAmount(absorptionAmplifier);
+// Смертельным считается удар, урон которого не меньше здоровья.
+// Поглощение намеренно не учитывается: его остаток в игре не прочитать, и удар,
+// который проходит сквозь остаток поглощения, тоже должен отменяться.
+// Неизвестный урон или неизвестное здоровье тоже считаются смертельными.
+export function isFatalDamage(damage, health) {
+  if (typeof damage !== "number" || !Number.isFinite(damage)) return true;
+  if (typeof health !== "number" || !Number.isFinite(health)) return true;
+  return damage >= health;
 }
 
 export function dimensionMinY(dimension) {

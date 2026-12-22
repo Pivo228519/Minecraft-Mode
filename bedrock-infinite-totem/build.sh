@@ -22,7 +22,7 @@ const bpv = bp.header.version.join(".");
 const rpv = rp.header.version.join(".");
 if (!bpv || bpv === "0.0.0") throw new Error("BP version is missing");
 if (bpv !== rpv) throw new Error("BP and RP versions must match: " + bpv + " vs " + rpv);
-if (bpv !== "1.2.0") throw new Error("Expected addon version 1.2.0, got " + bpv);
+if (bpv !== "1.3.0") throw new Error("Expected addon version 1.3.0, got " + bpv);
 for (const pack of [bp, rp]) {
   if (!Array.isArray(pack.header.min_engine_version) || pack.header.min_engine_version.length !== 3) {
     throw new Error("min_engine_version must be a 3-number array");

@@ -1,5 +1,5 @@
 // ============================================================================
-//  INFINITE TOTEM 1.2.0 — главный скрипт (Minecraft Bedrock Script API)
+//  INFINITE TOTEM 1.3.0 — главный скрипт (Minecraft Bedrock Script API)
 // ----------------------------------------------------------------------------
 //  Модуль: @minecraft/server 2.12.0 (стабильный, без Beta APIs и без
 //  экспериментальных настроек мира).
@@ -8,10 +8,17 @@
 //  • «Бесконечный тотем» (infinite_totem:infinite_totem) в основной или второй
 //    руке спасает игрока от смертельного урона, /kill и пустоты и не
 //    расходуется; количество предметов в стаке сохраняется;
-//  • смертельный удар отменяется в beforeEvents.entityHurt; скрипт сам ставит
-//    здоровье 1, очищает прежние эффекты и выдаёт эффекты тотема
-//    (регенерация II 900 тиков, поглощение II 100 тиков, огнестойкость I
-//    800 тиков);
+//  • перезарядки нет: каждый смертельный удар отменяется заново, даже если
+//    удары идут каждый тик или несколько ударов пришли в одном тике. После
+//    каждого срабатывания здоровье снова становится 1, прежние эффекты
+//    очищаются и эффекты тотема выдаются заново (регенерация II 900 тиков,
+//    поглощение II 100 тиков, огнестойкость I 800 тиков);
+//  • поглощение не учитывается при проверке смертельности: удар отменяется,
+//    если урон не меньше текущего здоровья. Так удар, который проходит сквозь
+//    остаток поглощения, тоже отменяется;
+//  • три уровня защиты: beforeEvents.entityHurt (отмена до урона),
+//    afterEvents.entityHurt (если удар всё же прошёл и здоровье упало до 0)
+//    и контроль здоровья каждый тик, пока тотем в руке;
 //  • из пустоты игрок переносится на поверхность над своей колонной X/Z;
 //  • обычный тотем бессмертия (minecraft:totem_of_undying) скрипт не трогает:
 //    он срабатывает и расходуется как в ваниле;
@@ -43,10 +50,13 @@ function logConsole(text) {
 
 logConsole("Скрипт загружается: версия " + C.ADDON_VERSION + ", API @" + C.API_VERSION);
 
-// Игроки, для которых уже запланировано спасение от смертельного удара.
+// Игроки, для которых спасение уже запланировано на конец этого тика.
+// Это защита только от двойного запуска в одном тике, а не перезарядка:
+// отмена смертельного удара в beforeEvents работает всегда.
 const pendingActivation = new Map();
 
 // Ограничение частоты сообщений о несмертельных ударах: { [playerId]: tick }.
+// Влияет только на текст в чате, на срабатывание тотема не влияет.
 const nonFatalLogAt = new Map();
 
 // Игроки, которым уже показали приветствие/диагностику.
@@ -126,6 +136,17 @@ function isPlayerEntity(entity) {
   return !!entity && entity.typeId === "minecraft:player";
 }
 
+function isEntityValid(entity) {
+  try {
+    if (!entity) return false;
+    if (entity.isValid === false) return false;
+    if (typeof entity.isValid === "function" && !entity.isValid()) return false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function getEquippable(player) {
   try {
     return player.getComponent("minecraft:equippable");
@@ -178,15 +199,6 @@ function getHealthValue(player) {
   }
 }
 
-function getAbsorptionAmplifier(player) {
-  try {
-    const effect = player.getEffect(C.ABSORPTION_EFFECT);
-    return effect && typeof effect.amplifier === "number" ? effect.amplifier : undefined;
-  } catch (e) {
-    return undefined;
-  }
-}
-
 function getDamageCause(event) {
   try {
     return event.damageSource ? event.damageSource.cause : undefined;
@@ -195,17 +207,13 @@ function getDamageCause(event) {
   }
 }
 
-function isPlayerAlive(player) {
+function getDamageValue(event) {
   try {
-    if (typeof player.isValid === "function" && !player.isValid()) return false;
-    if (player.isValid === false) return false;
-    const health = getHealthComponent(player);
-    if (health && typeof health.currentValue === "number" && health.currentValue <= 0) {
-      return false;
-    }
-    return true;
+    return typeof event.damage === "number" && Number.isFinite(event.damage)
+      ? event.damage
+      : undefined;
   } catch (e) {
-    return false;
+    return undefined;
   }
 }
 
@@ -252,13 +260,15 @@ function findHeldTotem(player) {
   return undefined;
 }
 
+// Смертельность считается только по здоровью: поглощение не учитывается,
+// потому что его остаток в игре не прочитать. Если здоровье не прочиталось,
+// удар считается смертельным, чтобы точно спасти игрока.
 function isFatalDamageForPlayer(player, damage) {
   const health = getHealthValue(player);
-  if (typeof health !== "number") {
-    // здоровье не прочиталось: считаем удар смертельным, чтобы спасти игрока
+  if (typeof health !== "number" || !Number.isFinite(health)) {
     return true;
   }
-  return isFatalDamage(damage, health, getAbsorptionAmplifier(player));
+  return isFatalDamage(damage, health);
 }
 
 function formatNumber(value) {
@@ -269,6 +279,7 @@ function formatNumber(value) {
 function describeCause(cause) {
   if (cause === "selfDestruct") return "команда /kill (selfDestruct)";
   if (cause === "void") return "пустота (void)";
+  if (cause === "watchdog") return "контроль здоровья (watchdog)";
   return "смертельный урон (" + (cause || "unknown") + ")";
 }
 
@@ -390,11 +401,26 @@ function scheduleActivation(player, info) {
   }
 }
 
+// Немедленное спасение (вне beforeEvents): из afterEvents.entityHurt и из
+// контроля здоровья каждый тик. Без перезарядки и без паузы.
+function rescuePlayerNow(player, info) {
+  const id = player.id;
+  if (pendingActivation.has(id)) return;
+  pendingActivation.set(id, true);
+  try {
+    activateTotem(player, info);
+  } catch (e) {
+    reportError("спасение игрока", e, player);
+  } finally {
+    pendingActivation.delete(id);
+  }
+}
+
 function activateTotem(player, info) {
   try {
-    if (!isPlayerAlive(player)) {
+    if (!isEntityValid(player)) {
       logConsole(
-        "Спасение не выполнено: игрок уже мёртв (" +
+        "Спасение не выполнено: игрок недоступен (" +
           describeCause(info.cause) +
           ", " +
           info.typeId +
@@ -403,14 +429,16 @@ function activateTotem(player, info) {
       return;
     }
 
-    // 1. Очищаем прежние эффекты и ставим 1 единицу здоровья, как ванильный тотем.
+    // 1. Очищаем прежние эффекты и ставим 1 единицу здоровья, как ванильный
+    //    тотем. Это выполняется после каждого срабатывания, даже если игрок
+    //    уже был на нуле здоровья.
     clearAllEffects(player);
     const health = getHealthComponent(player);
     if (!health) {
       reportError("срабатывание тотема", new Error("нет компонента здоровья"), player);
     } else {
       try {
-        const ok = health.setCurrentValue(1);
+        const ok = health.setCurrentValue(C.SAFE_HEALTH);
         if (ok === false) {
           reportError(
             "установка здоровья",
@@ -423,7 +451,8 @@ function activateTotem(player, info) {
       }
     }
 
-    // 2. Выдаём эффекты тотема: регенерация II, поглощение II, огнестойкость I.
+    // 2. Заново выдаём эффекты тотема: регенерация II, поглощение II,
+    //    огнестойкость I.
     addTotemEffects(player);
 
     // 3. Если игрок ниже мира или удар пришёл от пустоты —
@@ -481,7 +510,9 @@ function activateTotem(player, info) {
       describeItem(info.typeId) +
       " (" +
       describeHand(info.hand) +
-      ") остался в руке. Здоровье 1, эффекты тотема выданы." +
+      ") остался в руке. Здоровье " +
+      C.SAFE_HEALTH +
+      ", эффекты тотема выданы." +
       teleportText;
     try {
       player.sendMessage(line);
@@ -506,7 +537,7 @@ function greetPlayer(player) {
     C.ADDON_VERSION +
     ", API @minecraft/server " +
     C.API_VERSION +
-    ". Бесконечный тотем не расходуется. Тотем бессмертия расходуется как в ваниле.";
+    ". Бесконечный тотем не расходуется и срабатывает при каждом смертельном ударе без перезарядки. Тотем бессмертия расходуется как в ваниле.";
   if (startupErrors.length > 0) {
     text += " §cОшибки запуска: " + startupErrors.join("; ");
   }
@@ -528,7 +559,7 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
     try {
       player = event.hurtEntity;
       if (!isPlayerEntity(player)) return;
-      if (!isPlayerAlive(player)) return;
+      if (!isEntityValid(player)) return;
 
       // Работаем только с «Бесконечным тотемом». Обычный тотем бессмертия
       // не трогаем: он срабатывает и расходуется как в ваниле.
@@ -536,19 +567,21 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
       if (!held) return;
 
       const cause = getDamageCause(event);
-      const damage =
-        typeof event.damage === "number" && Number.isFinite(event.damage)
-          ? event.damage
-          : 0;
+      const damageValue = getDamageValue(event);
+      const damage = typeof damageValue === "number" ? damageValue : 0;
       const health = getHealthValue(player);
 
-      const fatal = cause === "selfDestruct" || isFatalDamageForPlayer(player, damage);
+      const fatal =
+        cause === "selfDestruct" ||
+        damageValue === undefined ||
+        isFatalDamageForPlayer(player, damage);
       if (!fatal) {
         logNonFatal(player, cause, damage, health);
         return;
       }
 
-      // Отменяем смертельный удар: «Бесконечный тотем» остаётся в руке.
+      // Отменяем смертельный удар каждый раз: «Бесконечный тотем» остаётся
+      // в руке, перезарядки нет.
       event.cancel = true;
       scheduleActivation(player, {
         cause,
@@ -576,6 +609,83 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
       deferError("обработка урона", e, isPlayerEntity(player) ? player : undefined);
     }
   });
+});
+
+// Запасная защита: если удар всё же прошёл (beforeEvent не сработал или был
+// пропущен) и здоровье упало до 0, сразу восстанавливаем игрока.
+subscribeSafe("world.afterEvents.entityHurt", () => {
+  world.afterEvents.entityHurt.subscribe((event) => {
+    let player;
+    try {
+      player = event.hurtEntity;
+      if (!isPlayerEntity(player)) return;
+      if (!isEntityValid(player)) return;
+
+      const held = findHeldTotem(player);
+      if (!held) return;
+
+      const health = getHealthValue(player);
+      if (typeof health !== "number" || health > 0) return;
+
+      const damageValue = getDamageValue(event);
+      rescuePlayerNow(player, {
+        cause: getDamageCause(event),
+        damage: typeof damageValue === "number" ? damageValue : 0,
+        health,
+        hand: held.hand,
+        hotbarSlot: held.hotbarSlot,
+        typeId: held.stack.typeId,
+        amount: held.stack.amount,
+      });
+      logConsole(
+        "Запасное спасение после удара: здоровье " +
+          formatNumber(health) +
+          ", " +
+          held.stack.typeId +
+          " (" +
+          describeHand(held.hand) +
+          ")"
+      );
+    } catch (e) {
+      logConsole("Ошибка запасного спасения после удара: " + errorText(e));
+    }
+  });
+});
+
+// Контроль здоровья каждый тик, пока «Бесконечный тотем» в руке.
+// Если здоровье упало до 0 (например, удар не пришёл в события), спасаем.
+function guardPlayersTick() {
+  let players = [];
+  try {
+    players = world.getAllPlayers() || [];
+  } catch (e) {
+    return;
+  }
+  for (const player of players) {
+    try {
+      if (!isPlayerEntity(player) || !isEntityValid(player)) continue;
+      const held = findHeldTotem(player);
+      if (!held) continue;
+      const health = getHealthValue(player);
+      if (typeof health !== "number" || health > 0) continue;
+      if (pendingActivation.has(player.id)) continue;
+      rescuePlayerNow(player, {
+        cause: "watchdog",
+        damage: 0,
+        health,
+        hand: held.hand,
+        hotbarSlot: held.hotbarSlot,
+        typeId: held.stack.typeId,
+        amount: held.stack.amount,
+      });
+    } catch (e) {
+      logConsole("Ошибка контроля здоровья: " + errorText(e));
+    }
+  }
+}
+
+subscribeSafe("system.runInterval (контроль здоровья)", () => {
+  system.runInterval(guardPlayersTick, 1);
 });
 
 function logNonFatal(player, cause, damage, health) {
