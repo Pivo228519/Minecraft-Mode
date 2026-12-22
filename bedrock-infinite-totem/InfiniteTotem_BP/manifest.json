@@ -4,23 +4,23 @@
     "name": "pack.name",
     "description": "pack.description",
     "uuid": "c317ceed-47ea-46fc-8d1c-45bfb9a260fb",
-    "version": [1, 0, 0],
+    "version": [1, 1, 0],
     "min_engine_version": [1, 26, 70]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "df0bb7f1-f1fc-4a8c-bb31-135e4326ed1b",
-      "version": [1, 0, 0],
-      "description": "Infinite Totem behaviour pack (data module)"
+      "version": [1, 1, 0],
+      "description": "Infinite Totem behaviour pack (data module, custom item infinite_totem:infinite_totem)"
     },
     {
       "type": "script",
       "language": "javascript",
       "entry": "scripts/main.js",
       "uuid": "5e26d339-65dd-410c-9053-65f6687eaf04",
-      "version": [1, 0, 0],
-      "description": "Infinite Totem script: keeps the Totem of Undying and saves the player from /kill and the void"
+      "version": [1, 1, 0],
+      "description": "Infinite Totem script: keeps the Infinite Totem and the Totem of Undying, saves the player from /kill and the void"
     }
   ],
   "dependencies": [
@@ -30,7 +30,7 @@
     },
     {
       "uuid": "68996f85-1b69-4cda-ba49-6a132139e1fa",
-      "version": [1, 0, 0]
+      "version": [1, 1, 0]
     }
   ],
   "metadata": {

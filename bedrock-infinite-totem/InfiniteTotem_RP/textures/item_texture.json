@@ -1,0 +1,9 @@
+{
+  "resource_pack_name": "infinite_totem",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "infinite_totem:infinite_totem": {
+      "textures": "textures/items/infinite_totem"
+    }
+  }
+}

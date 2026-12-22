@@ -1,2 +1,3 @@
 pack.name=Infinite Totem
-pack.description=The Totem of Undying is never consumed. It saves you from normal death, /kill and the void.
+pack.description=The Infinite Totem and the Totem of Undying are never consumed. They save you from normal death, /kill and the void.
+item.infinite_totem:infinite_totem=Infinite Totem

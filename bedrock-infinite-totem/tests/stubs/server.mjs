@@ -11,7 +11,10 @@ export const state = {
   handlers: {
     entityHurtBefore: [],
     entityHurtAfter: [],
+    entityHeal: [],
     playerSpawn: [],
+    playerJoin: [],
+    playerLeave: [],
   },
 };
 
@@ -61,6 +64,7 @@ class Dimension {
     this.heightRange = { min: minY, max: maxY };
     this.surfaceY = 64;
     this.blockRule = null;
+    this.spawnedItems = [];
   }
   getBlock(location) {
     if (this.blockRule) return this.blockRule(location);
@@ -72,6 +76,9 @@ class Dimension {
   }
   spawnParticle(id, location) {
     state.particles.push({ id, location: { ...location }, tick: state.tick });
+  }
+  spawnItem(stack, location) {
+    this.spawnedItems.push({ stack, location: { ...location }, tick: state.tick });
   }
 }
 
@@ -207,12 +214,17 @@ export function resetWorld() {
   state.particles = [];
   state.immediates = [];
   state.timeouts = [];
-  state.intervals = [];
+  // Интервалы, подписанные скриптом при загрузке, сохраняем и перезапускаем.
+  for (const interval of state.intervals) {
+    interval.nextDue = interval.ticks;
+  }
   state.nextTimerId = 1;
   state.overworld.surfaceY = 64;
   state.overworld.blockRule = null;
+  state.overworld.spawnedItems = [];
   state.nether.surfaceY = 64;
   state.nether.blockRule = null;
+  state.nether.spawnedItems = [];
 }
 
 export const world = {
@@ -240,9 +252,24 @@ export const world = {
         state.handlers.entityHurtAfter.push(fn);
       },
     },
+    entityHeal: {
+      subscribe(fn) {
+        state.handlers.entityHeal.push(fn);
+      },
+    },
     playerSpawn: {
       subscribe(fn) {
         state.handlers.playerSpawn.push(fn);
+      },
+    },
+    playerJoin: {
+      subscribe(fn) {
+        state.handlers.playerJoin.push(fn);
+      },
+    },
+    playerLeave: {
+      subscribe(fn) {
+        state.handlers.playerLeave.push(fn);
       },
     },
   },
@@ -328,7 +355,18 @@ function consumeVanillaTotem(player, held) {
   if (stack.amount <= 0) setOffhand(player, undefined);
 }
 
+export function triggerHeal(player, cause = "TotemOfUndying") {
+  for (const fn of state.handlers.entityHeal.slice()) {
+    fn({
+      healedEntity: player,
+      healing: 1,
+      healSource: { cause },
+    });
+  }
+}
+
 // Имитирует удар: beforeEvents.entityHurt → ванильная обработка → afterEvents.entityHurt.
+// options.skipBefore — событие before не приходит (проверка запасного возврата).
 export function triggerHurt(player, options = {}) {
   const damage = options.damage;
   const cause = options.cause || "entityAttack";
@@ -339,7 +377,9 @@ export function triggerHurt(player, options = {}) {
     cancel: false,
   };
 
-  for (const fn of state.handlers.entityHurtBefore.slice()) fn(beforeEvent);
+  if (!options.skipBefore) {
+    for (const fn of state.handlers.entityHurtBefore.slice()) fn(beforeEvent);
+  }
 
   let consumed = false;
   let applied = false;
@@ -360,6 +400,9 @@ export function triggerHurt(player, options = {}) {
         player.addEffect("regeneration", 900, { amplifier: 1 });
         player.addEffect("absorption", 100, { amplifier: 1 });
         consumed = true;
+        if (!options.skipHealEvent) {
+          triggerHeal(player, "TotemOfUndying");
+        }
       } else {
         let remaining = damage;
         const abs = absorptionFromEffects(player);
@@ -387,10 +430,26 @@ export function triggerSpawn(player, initialSpawn = true) {
   }
 }
 
+export function triggerJoin(player) {
+  for (const fn of state.handlers.playerJoin.slice()) {
+    fn({ playerId: player.id, playerName: player.name });
+  }
+}
+
+export function triggerLeave(player) {
+  for (const fn of state.handlers.playerLeave.slice()) {
+    fn({ playerId: player.id, playerName: player.name });
+  }
+}
+
 export function hasMessage(fragment) {
   return state.messages.some((message) => String(message.text).includes(fragment));
 }
 
 export function messageTexts() {
   return state.messages.map((message) => message.text);
+}
+
+export function countMessages(fragment) {
+  return state.messages.filter((message) => String(message.text).includes(fragment)).length;
 }

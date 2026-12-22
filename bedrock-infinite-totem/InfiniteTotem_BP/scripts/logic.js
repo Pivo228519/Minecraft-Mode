@@ -4,10 +4,22 @@
 
 import * as C from "./config.js";
 
+export function isVanillaTotemType(typeId) {
+  return typeId === C.VANILLA_TOTEM_ID;
+}
+
+export function isCustomTotemType(typeId) {
+  return typeId === C.CUSTOM_TOTEM_ID;
+}
+
+export function isTotemType(typeId) {
+  return isVanillaTotemType(typeId) || isCustomTotemType(typeId);
+}
+
 export function isTotemStack(stack) {
   return (
     !!stack &&
-    stack.typeId === C.TOTEM_ID &&
+    isTotemType(stack.typeId) &&
     typeof stack.amount === "number" &&
     stack.amount > 0
   );

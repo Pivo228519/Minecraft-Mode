@@ -1,14 +1,17 @@
 // ============================================================================
-//  INFINITE TOTEM 1.0.0 — КОНФИГ
+//  INFINITE TOTEM 1.1.0 — КОНФИГ
 // ----------------------------------------------------------------------------
 //  Модуль: @minecraft/server 2.12.0 (стабильный API, без экспериментов).
 //  После правки пересобери InfiniteTotem.mcaddon: bash build.sh.
 // ============================================================================
 
-export const ADDON_VERSION = "1.0.0";
+export const ADDON_VERSION = "1.1.0";
+export const API_VERSION = "2.12.0";
 export const CHAT_PREFIX = "§d[Бесконечный тотем]§r ";
 
-export const TOTEM_ID = "minecraft:totem_of_undying";
+// Ванильный тотем бессмертия и новый предмет аддона.
+export const VANILLA_TOTEM_ID = "minecraft:totem_of_undying";
+export const CUSTOM_TOTEM_ID = "infinite_totem:infinite_totem";
 
 // Эффекты тотема бессмертия в Bedrock (длительность в тиках, 20 тиков = 1 сек).
 export const REGENERATION_EFFECT = "regeneration";

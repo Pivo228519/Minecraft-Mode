@@ -3,12 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# 1. Проверка JSON манифестов и текстов
+# 1. Проверка JSON манифестов, предмета и текстур
 node -e '
 const fs = require("fs");
 for (const f of [
   "InfiniteTotem_BP/manifest.json",
   "InfiniteTotem_RP/manifest.json",
+  "InfiniteTotem_BP/items/infinite_totem.json",
+  "InfiniteTotem_RP/textures/item_texture.json",
   "InfiniteTotem_RP/texts/languages.json",
 ]) {
   JSON.parse(fs.readFileSync(f, "utf8"));
@@ -20,6 +22,7 @@ const bpv = bp.header.version.join(".");
 const rpv = rp.header.version.join(".");
 if (!bpv || bpv === "0.0.0") throw new Error("BP version is missing");
 if (bpv !== rpv) throw new Error("BP and RP versions must match: " + bpv + " vs " + rpv);
+if (bpv !== "1.1.0") throw new Error("Expected addon version 1.1.0, got " + bpv);
 for (const pack of [bp, rp]) {
   if (!Array.isArray(pack.header.min_engine_version) || pack.header.min_engine_version.length !== 3) {
     throw new Error("min_engine_version must be a 3-number array");
@@ -33,6 +36,7 @@ for (const pack of [bp, rp]) {
 const api = bp.dependencies.find((d) => d.module_name === "@minecraft/server");
 if (!api) throw new Error("BP must depend on @minecraft/server");
 if (api.version.indexOf("beta") >= 0) throw new Error("@minecraft/server dependency must be stable (no beta)");
+if (api.version !== "2.12.0") throw new Error("Expected @minecraft/server 2.12.0, got " + api.version);
 const rpDep = bp.dependencies.find((d) => d.uuid === rp.header.uuid);
 if (!rpDep) throw new Error("BP must depend on RP header uuid");
 if (rpDep.version.join(".") !== rpv) throw new Error("BP->RP dependency version must match RP header version");
@@ -45,22 +49,63 @@ console.log("UUID check OK:", uuids.length, "unique UUIDs");
 console.log("Versions: BP", bpv, "RP", rpv, "| API", api.version, "| min_engine", bp.header.min_engine_version.join("."));
 '
 
-# 2. Проверка синтаксиса скриптов
+# 2. Иконки паков и текстура предмета
+python3 tools/make_icon.py
+python3 tools/make_item_texture.py
+test -f InfiniteTotem_BP/pack_icon.png && test -f InfiniteTotem_RP/pack_icon.png && echo "Pack icons OK"
+test -f InfiniteTotem_RP/textures/items/infinite_totem.png && echo "Item texture OK"
+
+# 3. Проверка предмета: идентификатор, творческий раздел, иконка, текстура, переводы
+node -e '
+const fs = require("fs");
+const item = JSON.parse(fs.readFileSync("InfiniteTotem_BP/items/infinite_totem.json", "utf8"));
+const def = item["minecraft:item"];
+if (!def) throw new Error("Item JSON has no minecraft:item");
+if (!item.format_version) throw new Error("Item JSON has no format_version");
+const id = def.description && def.description.identifier;
+if (id !== "infinite_totem:infinite_totem") throw new Error("Unexpected item identifier: " + id);
+const category = def.description.menu_category && def.description.menu_category.category;
+if (category !== "items" && category !== "equipment") {
+  throw new Error("Item must be in creative category items or equipment, got: " + category);
+}
+const comps = def.components || {};
+if (typeof comps["minecraft:icon"] !== "string") throw new Error("Item must have a string minecraft:icon");
+const iconKey = comps["minecraft:icon"];
+const textures = JSON.parse(fs.readFileSync("InfiniteTotem_RP/textures/item_texture.json", "utf8"));
+if (!textures.texture_data || !textures.texture_data[iconKey]) {
+  throw new Error("Icon key not found in item_texture.json: " + iconKey);
+}
+const texPath = textures.texture_data[iconKey].textures;
+if (typeof texPath !== "string") throw new Error("Texture path is missing for " + iconKey);
+const pngPath = "InfiniteTotem_RP/" + texPath + ".png";
+const png = fs.readFileSync(pngPath);
+const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+if (!png.subarray(0, 8).equals(sig)) throw new Error("Not a PNG file: " + pngPath);
+const width = png.readUInt32BE(16);
+const height = png.readUInt32BE(20);
+if (width !== 16 || height !== 16) throw new Error("Item texture must be 16x16, got " + width + "x" + height);
+console.log("Item OK:", id, "| category", category, "| icon", iconKey, "| texture", texPath + ".png", width + "x" + height);
+
+const en = fs.readFileSync("InfiniteTotem_RP/texts/en_US.lang", "utf8");
+const ru = fs.readFileSync("InfiniteTotem_RP/texts/ru_RU.lang", "utf8");
+const key = "item." + id + "=";
+if (!en.includes(key) || !en.includes("Infinite Totem")) throw new Error("English item name is missing");
+if (!ru.includes(key) || !ru.includes("Бесконечный тотем")) throw new Error("Russian item name is missing");
+console.log("Item names OK: en_US = Infinite Totem, ru_RU = Бесконечный тотем");
+'
+
+# 4. Проверка синтаксиса скриптов
 for f in InfiniteTotem_BP/scripts/*.js; do
   node --check "$f" && echo "JS OK: $f"
 done
 
-# 3. Иконки паков
-python3 tools/make_icon.py
-test -f InfiniteTotem_BP/pack_icon.png && test -f InfiniteTotem_RP/pack_icon.png && echo "Pack icons OK"
-
-# 4. Сборка архива: внутри две папки паков с manifest.json в корне каждой
+# 5. Сборка архива: внутри две папки паков с manifest.json в корне каждой
 OUT="InfiniteTotem.mcaddon"
 rm -f "$OUT"
 zip -r -X -q "$OUT" InfiniteTotem_BP InfiniteTotem_RP \
   -x "*.DS_Store" -x "__MACOSX/*" -x "*/scripts/.*"
 
-# 5. Проверка архива
+# 6. Проверка архива
 unzip -t "$OUT"
 echo "--- contents ---"
 unzip -l "$OUT"
