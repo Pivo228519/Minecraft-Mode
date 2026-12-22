@@ -1,5 +1,5 @@
 // ============================================================================
-//  INFINITE TOTEM 1.3.0 — главный скрипт (Minecraft Bedrock Script API)
+//  INFINITE TOTEM 1.4.0 — главный скрипт (Minecraft Bedrock Script API)
 // ----------------------------------------------------------------------------
 //  Модуль: @minecraft/server 2.12.0 (стабильный, без Beta APIs и без
 //  экспериментальных настроек мира).
@@ -22,10 +22,9 @@
 //  • из пустоты игрок переносится на поверхность над своей колонной X/Z;
 //  • обычный тотем бессмертия (minecraft:totem_of_undying) скрипт не трогает:
 //    он срабатывает и расходуется как в ваниле;
-//  • диагностика: при входе в мир — сообщение с версией и меткой
-//    [Бесконечный тотем], при ударе по игроку с Бесконечным тотемом и при
-//    каждом срабатывании — сообщение в чат, что именно произошло; ошибки —
-//    в чат.
+//  • чат: при входе в мир — приветствие с версией и меткой
+//    [Бесконечный тотем]; при уроне и срабатывании тотема в чат ничего не
+//    пишется; ошибки (исключения) — в чат.
 // ============================================================================
 
 import { world, system, EquipmentSlot } from "@minecraft/server";
@@ -55,8 +54,8 @@ logConsole("Скрипт загружается: версия " + C.ADDON_VERSIO
 // отмена смертельного удара в beforeEvents работает всегда.
 const pendingActivation = new Map();
 
-// Ограничение частоты сообщений о несмертельных ударах: { [playerId]: tick }.
-// Влияет только на текст в чате, на срабатывание тотема не влияет.
+// Ограничение частоты записей в консоль о несмертельных ударах:
+// { [playerId]: tick }. В чат ничего не пишется.
 const nonFatalLogAt = new Map();
 
 // Игроки, которым уже показали приветствие/диагностику.
@@ -97,24 +96,6 @@ function deferError(context, error, player) {
     system.run(() => reportError(context, error, safePlayer));
   } catch (e) {
     logConsole("Ошибка — " + context + ": " + errorText(error));
-  }
-}
-
-function queueMessage(player, text) {
-  const safePlayer = player;
-  const line = C.CHAT_PREFIX + text;
-  try {
-    system.run(() => {
-      try {
-        if (safePlayer.isValid === false) return;
-        if (typeof safePlayer.isValid === "function" && !safePlayer.isValid()) return;
-        safePlayer.sendMessage(line);
-      } catch (e) {
-        logConsole("Не удалось отправить сообщение: " + errorText(e));
-      }
-    });
-  } catch (e) {
-    logConsole("Не удалось запланировать сообщение: " + errorText(e));
   }
 }
 
@@ -285,12 +266,6 @@ function describeCause(cause) {
 
 function describeHand(hand) {
   return hand === "off" ? "вторая рука" : "основная рука";
-}
-
-function describeItem(typeId) {
-  if (typeId === C.CUSTOM_TOTEM_ID) return "Бесконечный тотем";
-  if (typeId === C.VANILLA_TOTEM_ID) return "Тотем бессмертия";
-  return typeId;
 }
 
 // ============================================================================
@@ -497,35 +472,29 @@ function activateTotem(player, info) {
 
     playTotemFeedback(player);
     showActionBar(player, "§dБесконечный тотем спас тебя и остался в руке.");
-
-    const line =
-      C.CHAT_PREFIX +
-      "§aТотем сработал: " +
-      describeCause(info.cause) +
-      ". Урон " +
-      formatNumber(info.damage) +
-      ", здоровье было " +
-      formatNumber(info.health) +
-      ". " +
-      describeItem(info.typeId) +
-      " (" +
-      describeHand(info.hand) +
-      ") остался в руке. Здоровье " +
-      C.SAFE_HEALTH +
-      ", эффекты тотема выданы." +
-      teleportText;
-    try {
-      player.sendMessage(line);
-    } catch (e) {
-      reportError("сообщение о срабатывании тотема", e, player);
-    }
+    logConsole(
+      "Тотем сработал: " +
+        describeCause(info.cause) +
+        ", урон " +
+        formatNumber(info.damage) +
+        ", здоровье было " +
+        formatNumber(info.health) +
+        ", " +
+        info.typeId +
+        " (" +
+        describeHand(info.hand) +
+        "), здоровье " +
+        C.SAFE_HEALTH +
+        "." +
+        teleportText
+    );
   } catch (e) {
     reportError("срабатывание тотема", e, player);
   }
 }
 
 // ============================================================================
-//  Приветствие и диагностика при входе в мир
+//  Приветствие при входе в мир
 // ============================================================================
 
 function greetPlayer(player) {
@@ -693,15 +662,14 @@ function logNonFatal(player, cause, damage, health) {
   const last = nonFatalLogAt.get(player.id);
   if (typeof last === "number" && now - last < 20) return;
   nonFatalLogAt.set(player.id, now);
-  queueMessage(
-    player,
-    "Урон " +
+  logConsole(
+    "Не смертельный урон: " +
       (cause || "unknown") +
-      " (" +
+      ", урон " +
       formatNumber(damage) +
-      "), здоровье " +
+      ", здоровье " +
       formatNumber(health) +
-      " — не смертельный, тотем не тронут."
+      " — тотем не тронут."
   );
 }
 

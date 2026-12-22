@@ -1,4 +1,4 @@
-// Тесты «Бесконечного тотема» 1.3.0 на заглушке @minecraft/server 2.12.0.
+// Тесты «Бесконечного тотема» 1.4.0 на заглушке @minecraft/server 2.12.0.
 // Запуск из папки bedrock-infinite-totem:
 //   node --experimental-loader ./tests/loader.mjs ./tests/run-tests.mjs
 
@@ -96,7 +96,7 @@ await test("логика: только Бесконечный тотем бес�
   assert.equal(L.isBelowWorld({ x: 0, y: 64, z: 0 }, state.overworld), false);
 });
 
-await test("Бесконечный тотем в основной руке: смертельный удар отменён, предмет остался, эффекты и лог", () => {
+await test("Бесконечный тотем в основной руке: смертельный удар отменён, предмет остался, эффекты, в чат ничего не пишется", () => {
   resetWorld();
   const p = addPlayer("custom-main", { x: 0, y: 64, z: 0 });
   setMainhand(p, custom(1), 0);
@@ -111,10 +111,8 @@ await test("Бесконечный тотем в основной руке: см
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "Бесконечный тотем остался в руке");
   assert.ok(p.actionBars.some((text) => text.includes("Бесконечный тотем спас")));
-  assert.ok(hasMessage("Тотем сработал"), "должно быть сообщение о срабатывании");
-  assert.ok(hasMessage("Бесконечный тотем"), "должно быть имя предмета");
-  assert.ok(hasMessage("основная рука"), "должна быть указана рука");
-  assert.ok(hasMessage("entityAttack"), "должна быть указана причина урона");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+  assert.equal(p.messages.length, 0, "игроку в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
 });
 
@@ -131,7 +129,7 @@ await test("Бесконечный тотем во второй руке: сме
   const off = getOffhand(p);
   assert.ok(off && off.typeId === C.CUSTOM_TOTEM_ID && off.amount === 1, "тотем остался во второй руке");
   assertTotemEffects(p);
-  assert.ok(hasMessage("вторая рука"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("Бесконечный тотем в стаке (2 шт., слот 3): количество сохраняется, соседний слот не тронут", () => {
@@ -165,8 +163,7 @@ await test("ванильный тотем в основной руке расх�
 
   assert.equal(p.container.getItem(0), undefined, "ванильный тотем не возвращается в руку");
   assert.ok(!p.effects.has("fire_resistance"), "скрипт не добавляет эффекты при ванильном срабатывании");
-  assert.ok(!hasMessage("Тотем сработал"), "скрипт не должен писать о срабатывании");
-  assert.ok(!hasMessage("возвращён"), "не должно быть сообщения о возврате");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
 });
 
@@ -182,7 +179,7 @@ await test("ванильный тотем во второй руке расхо�
   advance(5);
 
   assert.equal(getOffhand(p), undefined, "тотем исчез из второй руки и не вернулся");
-  assert.ok(!hasMessage("возвращён"));
+  assert.equal(state.messages.length, 0);
 });
 
 await test("стак из 2 ванильных тотемов: тратится один, остаётся один, стак не пополняется", () => {
@@ -200,6 +197,7 @@ await test("стак из 2 ванильных тотемов: тратится 
   const held = p.container.getItem(3);
   assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "в стеке остался один тотем");
   assert.equal(p.container.getItem(1).typeId, "minecraft:apple", "соседний слот не тронут");
+  assert.equal(state.messages.length, 0);
 });
 
 await test("ванильный тотем не спасает от /kill в пустоте: скрипт не вмешивается и не возвращает тотем", () => {
@@ -217,7 +215,7 @@ await test("ванильный тотем не спасает от /kill в пу
   assert.equal(p.health.currentValue, 0);
   const held = p.container.getItem(2);
   assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "тотем остался в руке и не был тронут");
-  assert.ok(!hasMessage("Тотем сработал"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("/kill с Бесконечным тотемом: удар отменён, эффекты, без телепорта на поверхности", () => {
@@ -238,8 +236,7 @@ await test("/kill с Бесконечным тотемом: удар отмен�
   assert.equal(p.location.x, 12.1);
   assert.equal(p.location.y, 64);
   assert.equal(p.location.z, -7.9);
-  assert.ok(hasMessage("/kill (selfDestruct)"));
-  assert.ok(hasMessage("вторая рука"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("/kill в пустоте с Бесконечным тотемом в основной руке: перенос на поверхность в те же X/Z, оба тотема целы", () => {
@@ -263,7 +260,7 @@ await test("/kill в пустоте с Бесконечным тотемом в 
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1);
   const off = getOffhand(p);
   assert.ok(off && off.typeId === C.VANILLA_TOTEM_ID && off.amount === 1, "ванильный тотем во второй руке не тронут");
-  assert.ok(hasMessage("Перенос из пустоты"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("пустота: не смертельный удар проходит, смертельный с Бесконечным тотемом — отменяется и переносит наверх", () => {
@@ -277,7 +274,7 @@ await test("пустота: не смертельный удар проходи�
   assert.equal(p.health.currentValue, 16);
   assert.ok(p.container.getItem(0), "тотем на месте");
   advance(1);
-  assert.ok(hasMessage("не смертельный"), "несмертельный удар должен попасть в лог");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.equal(p.teleports.length, 0);
 
   const second = triggerHurt(p, { damage: 20, cause: "void" });
@@ -290,7 +287,7 @@ await test("пустота: не смертельный удар проходи�
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1);
-  assert.ok(hasMessage("пустота (void)"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("пустота: поверхность ищется над водой и воздухом", () => {
@@ -325,8 +322,7 @@ await test("несмертельный удар с Бесконечным тот
   advance(1);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1);
-  assert.ok(hasMessage("не смертельный"));
-  assert.ok(hasMessage("entityAttack"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("нет тотема: удары не отменяются, тотем не создаётся, сообщений нет", () => {
@@ -345,6 +341,7 @@ await test("нет тотема: удары не отменяются, тоте�
   assert.equal(kill.canceled, false, "/kill без тотема не отменяется");
   advance(1);
   assert.equal(p2.messages.length, 0);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("ванильный тотем без beforeEvent и без события лечения: тратится и не возвращается", () => {
@@ -366,7 +363,7 @@ await test("ванильный тотем без beforeEvent и без собы�
 
   advance(10);
   assert.equal(p.container.getItem(0), undefined, "тотем не возвращён ни контролем, ни событиями");
-  assert.ok(!hasMessage("возвращён"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"));
 });
 
@@ -406,7 +403,7 @@ await test("два смертельных удара подряд без пау�
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
-  assert.equal(countMessages("Тотем сработал"), 1, "срабатывание одно на два удара в одном тике");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"));
 });
 
@@ -429,7 +426,7 @@ await test("два смертельных удара через 1 тик: тот
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
-  assert.equal(countMessages("Тотем сработал"), 2, "тотем сработал два раза");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"));
 });
 
@@ -455,7 +452,7 @@ await test("удар, который проходит сквозь остато�
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
-  assert.equal(countMessages("Тотем сработал"), 2);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
 await test("серия ударов каждый тик: 100 смертельных ударов подряд, игрок жив, тотем на месте", () => {
@@ -470,12 +467,13 @@ await test("серия ударов каждый тик: 100 смертельн�
     assert.equal(result.consumed, false);
     advance(1);
     assert.equal(p.health.currentValue, 1, "игрок жив после удара " + (i + 1));
+    assert.equal(state.messages.length, 0, "в чат ничего не пишется после удара " + (i + 1));
   }
 
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
-  assert.equal(countMessages("Тотем сработал"), 100, "тотем сработал на каждый удар");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"));
 });
 
@@ -495,7 +493,7 @@ await test("запасное спасение после удара, если be
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
-  assert.ok(hasMessage("Тотем сработал"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   advance(1);
   assert.equal(p.health.currentValue, 1);
   assert.ok(!hasMessage("Ошибка"));
@@ -513,7 +511,7 @@ await test("контроль здоровья каждый тик: здоров�
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
-  assert.ok(hasMessage("контроль здоровья (watchdog)"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"));
 });
 
@@ -527,17 +525,48 @@ await test("контроль здоровья каждый тик не трог�
 
   assert.equal(p.health.currentValue, 0, "ванильный тотем скрипт не спасает");
   assert.equal(p.container.getItem(0).typeId, C.VANILLA_TOTEM_ID);
-  assert.ok(!hasMessage("Тотем сработал"));
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
-await test("приветствие при входе: метка, версия 1.3.0, API и правило расхода ванильного тотема", () => {
+await test("при уроне и срабатывании тотема в чат ничего не пишется", () => {
+  resetWorld();
+  const p = addPlayer("no-chat", { x: 0, y: 64, z: 0 });
+  setMainhand(p, custom(1), 0);
+  p.health.currentValue = 20;
+
+  // Несмертельный удар.
+  const light = triggerHurt(p, { damage: 3, cause: "entityAttack" });
+  assert.equal(light.canceled, false);
+  advance(1);
+  assert.equal(p.health.currentValue, 17);
+  assert.equal(state.messages.length, 0, "после несмертельного удара в чат ничего не пишется");
+
+  // Смертельный удар.
+  const fatal = triggerHurt(p, { damage: 100, cause: "entityAttack" });
+  assert.equal(fatal.canceled, true);
+  advance(1);
+  assert.equal(state.messages.length, 0, "после срабатывания тотема в чат ничего не пишется");
+  assert.equal(p.messages.length, 0, "игроку в чат ничего не пишется");
+  assert.ok(p.actionBars.some((text) => text.includes("Бесконечный тотем спас")));
+  assertTotemEffects(p);
+
+  // Ещё один смертельный удар подряд.
+  const fatal2 = triggerHurt(p, { damage: 100, cause: "entityAttack" });
+  assert.equal(fatal2.canceled, true);
+  advance(1);
+  assert.equal(state.messages.length, 0, "после второго срабатывания в чат ничего не пишется");
+  const held = p.container.getItem(0);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
+});
+
+await test("приветствие при входе: метка, версия 1.4.0, API и правило расхода ванильного тотема", () => {
   resetWorld();
   const p = addPlayer("greet", { x: 0, y: 64, z: 0 });
   triggerSpawn(p, true);
   assert.ok(hasMessage("[Бесконечный тотем]"));
   assert.ok(hasMessage("Скрипт загружен"));
   assert.ok(hasMessage("Версия аддона " + C.ADDON_VERSION));
-  assert.equal(C.ADDON_VERSION, "1.3.0");
+  assert.equal(C.ADDON_VERSION, "1.4.0");
   assert.ok(hasMessage("API @minecraft/server 2.12.0"));
   assert.ok(hasMessage("Тотем бессмертия расходуется как в ваниле"));
   assert.ok(hasMessage("без перезарядки"));
