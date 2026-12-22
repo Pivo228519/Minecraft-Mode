@@ -22,7 +22,7 @@ const bpv = bp.header.version.join(".");
 const rpv = rp.header.version.join(".");
 if (!bpv || bpv === "0.0.0") throw new Error("BP version is missing");
 if (bpv !== rpv) throw new Error("BP and RP versions must match: " + bpv + " vs " + rpv);
-if (bpv !== "1.4.0") throw new Error("Expected addon version 1.4.0, got " + bpv);
+if (bpv !== "1.5.0") throw new Error("Expected addon version 1.5.0, got " + bpv);
 for (const pack of [bp, rp]) {
   if (!Array.isArray(pack.header.min_engine_version) || pack.header.min_engine_version.length !== 3) {
     throw new Error("min_engine_version must be a 3-number array");
@@ -70,6 +70,7 @@ if (category !== "items" && category !== "equipment") {
 }
 const comps = def.components || {};
 if (typeof comps["minecraft:icon"] !== "string") throw new Error("Item must have a string minecraft:icon");
+if (comps["minecraft:glint"] !== true) throw new Error("Item must have minecraft:glint: true (enchanted look)");
 const iconKey = comps["minecraft:icon"];
 const textures = JSON.parse(fs.readFileSync("InfiniteTotem_RP/textures/item_texture.json", "utf8"));
 if (!textures.texture_data || !textures.texture_data[iconKey]) {
@@ -84,7 +85,9 @@ if (!png.subarray(0, 8).equals(sig)) throw new Error("Not a PNG file: " + pngPat
 const width = png.readUInt32BE(16);
 const height = png.readUInt32BE(20);
 if (width !== 16 || height !== 16) throw new Error("Item texture must be 16x16, got " + width + "x" + height);
-console.log("Item OK:", id, "| category", category, "| icon", iconKey, "| texture", texPath + ".png", width + "x" + height);
+const vanilla = fs.readFileSync("tools/vanilla_totem_of_undying.png");
+if (!png.equals(vanilla)) throw new Error("Item texture must be an exact copy of the vanilla Totem of Undying texture (tools/vanilla_totem_of_undying.png)");
+console.log("Item OK:", id, "| category", category, "| icon", iconKey, "| glint true | texture", texPath + ".png", width + "x" + height, "(vanilla totem copy, byte-identical)");
 
 const en = fs.readFileSync("InfiniteTotem_RP/texts/en_US.lang", "utf8");
 const ru = fs.readFileSync("InfiniteTotem_RP/texts/ru_RU.lang", "utf8");

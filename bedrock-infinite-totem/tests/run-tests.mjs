@@ -1,4 +1,4 @@
-// Тесты «Бесконечного тотема» 1.4.0 на заглушке @minecraft/server 2.12.0.
+// Тесты «Бесконечного тотема» 1.5.0 на заглушке @minecraft/server 2.12.0.
 // Запуск из папки bedrock-infinite-totem:
 //   node --experimental-loader ./tests/loader.mjs ./tests/run-tests.mjs
 
@@ -110,7 +110,7 @@ await test("Бесконечный тотем в основной руке: см
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "Бесконечный тотем остался в руке");
-  assert.ok(p.actionBars.some((text) => text.includes("Бесконечный тотем спас")));
+  assert.equal(p.actionBars.length, 0, "над хотбаром ничего не показывается");
   assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.equal(p.messages.length, 0, "игроку в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
@@ -528,7 +528,7 @@ await test("контроль здоровья каждый тик не трог�
   assert.equal(state.messages.length, 0, "в чат ничего не пишется");
 });
 
-await test("при уроне и срабатывании тотема в чат ничего не пишется", () => {
+await test("при уроне и срабатывании тотема в чат и на экран ничего не пишется (ни строки над хотбаром)", () => {
   resetWorld();
   const p = addPlayer("no-chat", { x: 0, y: 64, z: 0 });
   setMainhand(p, custom(1), 0);
@@ -547,7 +547,7 @@ await test("при уроне и срабатывании тотема в чат
   advance(1);
   assert.equal(state.messages.length, 0, "после срабатывания тотема в чат ничего не пишется");
   assert.equal(p.messages.length, 0, "игроку в чат ничего не пишется");
-  assert.ok(p.actionBars.some((text) => text.includes("Бесконечный тотем спас")));
+  assert.equal(p.actionBars.length, 0, "над хотбаром ничего не показывается");
   assertTotemEffects(p);
 
   // Ещё один смертельный удар подряд.
@@ -559,14 +559,14 @@ await test("при уроне и срабатывании тотема в чат
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
 });
 
-await test("приветствие при входе: метка, версия 1.4.0, API и правило расхода ванильного тотема", () => {
+await test("приветствие при входе: метка, версия 1.5.0, API и правило расхода ванильного тотема", () => {
   resetWorld();
   const p = addPlayer("greet", { x: 0, y: 64, z: 0 });
   triggerSpawn(p, true);
   assert.ok(hasMessage("[Бесконечный тотем]"));
   assert.ok(hasMessage("Скрипт загружен"));
   assert.ok(hasMessage("Версия аддона " + C.ADDON_VERSION));
-  assert.equal(C.ADDON_VERSION, "1.4.0");
+  assert.equal(C.ADDON_VERSION, "1.5.0");
   assert.ok(hasMessage("API @minecraft/server 2.12.0"));
   assert.ok(hasMessage("Тотем бессмертия расходуется как в ваниле"));
   assert.ok(hasMessage("без перезарядки"));

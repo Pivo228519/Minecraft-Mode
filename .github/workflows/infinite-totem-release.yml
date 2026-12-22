@@ -16,16 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.4
+      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.5
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=infinite-totem-1.4
+          TAG=infinite-totem-1.5
           FILE=bedrock-infinite-totem/InfiniteTotem.mcaddon
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" "$FILE" \
-              --title "Infinite Totem 1.4.0 (Bedrock)" \
-              --notes "Infinite Totem 1.4.0 addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). The custom Infinite Totem (infinite_totem:infinite_totem) never runs out and saves the player from every fatal hit without a cooldown, even for hits every tick, plus /kill and the void with a teleport to the surface. The fatal check no longer counts absorption, so hits that pass through depleted absorption are canceled too. Extra protection: afterEvents.entityHurt and a per-tick health check while the totem is held. The vanilla Totem of Undying is consumed as usual. Chat now shows only the join greeting and script errors; nothing is written to chat on damage or totem activation. The join greeting uses the [Бесконечный тотем] prefix." \
+              --title "Infinite Totem 1.5.0 (Bedrock)" \
+              --notes "Infinite Totem 1.5.0 addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). The custom Infinite Totem (infinite_totem:infinite_totem) never runs out and saves the player from every fatal hit without a cooldown, even for hits every tick, plus /kill and the void with a teleport to the surface. The fatal check does not count absorption, so hits that pass through depleted absorption are canceled too. Extra protection: afterEvents.entityHurt and a per-tick health check while the totem is held. The vanilla Totem of Undying is consumed as usual. Nothing is shown in chat or above the hotbar on damage or totem activation; only the join greeting in chat and script errors remain. The item texture is an exact 16x16 copy of the vanilla Totem of Undying texture with the enchanted look from the minecraft:glint item component." \
               --repo "$GITHUB_REPOSITORY"
           else
             gh release upload "$TAG" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
