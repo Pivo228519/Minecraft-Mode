@@ -2038,7 +2038,7 @@ function greetPlayer(player) {
   const result = giveRemote(player);
   const lines = [];
   lines.push("§aАддон «Природные бедствия» загружен и работает.");
-  lines.push("§aNaturalDisasters 2.6 loaded");
+  lines.push("§aNaturalDisasters 2.7 loaded (stable 1.17)");
   for (const l of statusLines()) lines.push(l);
   if (result === "given") {
     lines.push(
@@ -2495,6 +2495,12 @@ function windCardinal(deg) {
 
 function showInstrument(player, id) {
   if (!isValidPlayer(player)) return;
+  const now = S.tick;
+  const key = player.id + ":" + id;
+  const last = instrumentUsedAt.get(key);
+  if (last !== undefined && now - last < 10) return; // двойное событие
+  instrumentUsedAt.set(key, now);
+  reply(player, "§eND: прибор " + id + " сработал");
   const f = sampleField(player.location.x, player.location.z);
   if (id === "nd:anemometer") {
     const deg = (((f.windDir / TAU) * 360) + 360) % 360;
@@ -2546,6 +2552,7 @@ world.afterEvents.playerLeave.subscribe((ev) => {
 });
 
 const menuOpenedAt = new Map();
+const instrumentUsedAt = new Map();
 const radarBlocks = new Set();
 
 function remoteUse(player) {
@@ -2554,6 +2561,7 @@ function remoteUse(player) {
   const last = menuOpenedAt.get(player.id);
   if (last !== undefined && now - last < 10) return; // двойное событие: itemUse + itemUseOn
   menuOpenedAt.set(player.id, now);
+  reply(player, "§eND: пульт сработал");
   showMainMenu(player);
 }
 
@@ -2660,53 +2668,6 @@ system.runInterval(() => {
   }
 }, 1);
 
-// Регистрация кастомных компонентов (надёжный путь для телефонов).
-try {
-  system.beforeEvents.startup.subscribe((initEvent) => {
-    try {
-      initEvent.itemComponentRegistry.registerCustomComponent("nd:remote", {
-        onUse(event) {
-          try {
-            const player = event.source;
-            if (player) {
-              system.run(() => {
-                try {
-                  remoteUse(player);
-                } catch (e) {
-                  ndError("nd:remote onUse", e);
-                }
-              });
-            }
-          } catch (e) {
-            ndError("nd:remote onUse", e);
-          }
-        },
-      });
-      initEvent.blockComponentRegistry.registerCustomComponent("nd:instrument", {
-        onPlayerInteract(event) {
-          try {
-            const player = event.player;
-            const block = event.block;
-            if (player && block) {
-              system.run(() => {
-                try {
-                  showInstrument(player, block.typeId);
-                } catch (e) {
-                  ndError("nd:instrument interact", e);
-                }
-              });
-            }
-          } catch (e) {
-            ndError("nd:instrument interact", e);
-          }
-        },
-      });
-    } catch (e) {
-      ndError("register components", e);
-    }
-  });
-} catch (e) {
-  ndError("startup subscribe", e);
-}
+// Стабильный API 1.17.0: только world.afterEvents, без Beta APIs.
 
-console.log("[NaturalDisasters] loaded 2.6: " + DISASTER_IDS.join(", "));
+console.log("[NaturalDisasters] loaded 2.7: " + DISASTER_IDS.join(", "));

@@ -16,10 +16,7 @@
           "texture": "nd_barometer",
           "render_method": "opaque"
         }
-      },
-      "minecraft:custom_components": [
-        "nd:instrument"
-      ]
+      }
     }
   }
 }

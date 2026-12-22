@@ -3,13 +3,23 @@
   "minecraft:item": {
     "description": {
       "identifier": "nd:hygrometer",
-      "menu_category": { "category": "items" }
+      "menu_category": {
+        "category": "items"
+      }
     },
     "components": {
       "minecraft:max_stack_size": 1,
-      "minecraft:icon": { "textures": { "default": "nd_hygrometer" } },
-      "minecraft:display_name": { "value": "item.nd:hygrometer.name" },
-      "minecraft:block_placer": { "block": "nd:hygrometer" }
+      "minecraft:icon": {
+        "textures": {
+          "default": "nd_hygrometer"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.nd:hygrometer.name"
+      },
+      "minecraft:block_placer": {
+        "block": "nd:hygrometer"
+      }
     }
   }
 }

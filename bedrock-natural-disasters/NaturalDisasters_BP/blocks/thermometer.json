@@ -16,10 +16,7 @@
           "texture": "nd_thermometer",
           "render_method": "opaque"
         }
-      },
-      "minecraft:custom_components": [
-        "nd:instrument"
-      ]
+      }
     }
   }
 }
