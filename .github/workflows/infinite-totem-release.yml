@@ -16,16 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.1
+      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.2
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=infinite-totem-1.1
+          TAG=infinite-totem-1.2
           FILE=bedrock-infinite-totem/InfiniteTotem.mcaddon
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" "$FILE" \
-              --title "Infinite Totem 1.1.0 (Bedrock)" \
-              --notes "Infinite Totem 1.1.0 addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). Adds the custom item Infinite Totem (infinite_totem:infinite_totem) to the creative Equipment tab, keeps both the Infinite Totem and the vanilla Totem of Undying in hand, saves the player from /kill and the void with a teleport to the surface, and writes diagnostics to chat." \
+              --title "Infinite Totem 1.2.0 (Bedrock)" \
+              --notes "Infinite Totem 1.2.0 addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). The custom Infinite Totem (infinite_totem:infinite_totem) never runs out and saves the player from fatal damage, /kill and the void with a teleport to the surface. The vanilla Totem of Undying is consumed as usual. Chat diagnostics use the [Бесконечный тотем] prefix." \
               --repo "$GITHUB_REPOSITORY"
           else
             gh release upload "$TAG" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,34 +1,30 @@
 // ============================================================================
-//  INFINITE TOTEM 1.1.0 — главный скрипт (Minecraft Bedrock Script API)
+//  INFINITE TOTEM 1.2.0 — главный скрипт (Minecraft Bedrock Script API)
 // ----------------------------------------------------------------------------
 //  Модуль: @minecraft/server 2.12.0 (стабильный, без Beta APIs и без
 //  экспериментальных настроек мира).
 //
 //  Что делает:
-//  • «Бесконечный тотем» (infinite_totem:infinite_totem) и ванильный тотем
-//    бессмертия (minecraft:totem_of_undying) в основной или второй руке
-//    спасают игрока от смертельного урона, /kill и пустоты;
-//  • смертельный удар отменяется в beforeEvents.entityHurt, поэтому ванильный
-//    тотем не расходуется; скрипт сам ставит здоровье 1, очищает прежние
-//    эффекты и выдаёт эффекты тотема (регенерация II 900 тиков, поглощение II
-//    100 тиков, огнестойкость I 800 тиков);
+//  • «Бесконечный тотем» (infinite_totem:infinite_totem) в основной или второй
+//    руке спасает игрока от смертельного урона, /kill и пустоты и не
+//    расходуется; количество предметов в стаке сохраняется;
+//  • смертельный удар отменяется в beforeEvents.entityHurt; скрипт сам ставит
+//    здоровье 1, очищает прежние эффекты и выдаёт эффекты тотема
+//    (регенерация II 900 тиков, поглощение II 100 тиков, огнестойкость I
+//    800 тиков);
 //  • из пустоты игрок переносится на поверхность над своей колонной X/Z;
-//  • запасной возврат тотема: если ванильный тотем всё же сработал
-//    (afterEvents.entityHurt, afterEvents.entityHeal с причиной TotemOfUndying,
-//    контроль наличия тотема в руке каждый тик), предмет возвращается в ту же
-//    руку и в тот же слот;
+//  • обычный тотем бессмертия (minecraft:totem_of_undying) скрипт не трогает:
+//    он срабатывает и расходуется как в ваниле;
 //  • диагностика: при входе в мир — сообщение с версией и меткой
-//    [Бесконечный тотем], при каждом ударе по игроку с тотемом и при каждом
-//    срабатывании — сообщение в чат, что именно произошло; ошибки — в чат.
+//    [Бесконечный тотем], при ударе по игроку с Бесконечным тотемом и при
+//    каждом срабатывании — сообщение в чат, что именно произошло; ошибки —
+//    в чат.
 // ============================================================================
 
 import { world, system, EquipmentSlot } from "@minecraft/server";
 import * as C from "./config.js";
 import {
-  isTotemStack,
-  isVanillaTotemType,
-  isCustomTotemType,
-  isOutOfWorldCause,
+  isInfiniteTotemStack,
   isFatalDamage,
   isBelowWorld,
   findSurfaceY,
@@ -49,15 +45,6 @@ logConsole("Скрипт загружается: версия " + C.ADDON_VERSIO
 
 // Игроки, для которых уже запланировано спасение от смертельного удара.
 const pendingActivation = new Map();
-
-// Планы возврата ванильного тотема: { [playerId]: { snap, tick, expiresAt, cause, damage } }.
-const restorePlans = new Map();
-
-// Последний снимок тотема в руке: { [playerId]: snapshot }.
-const lastHeld = new Map();
-
-// Последний удар по игроку: { [playerId]: { tick, cause, damage } }.
-const lastHurt = new Map();
 
 // Ограничение частоты сообщений о несмертельных ударах: { [playerId]: tick }.
 const nonFatalLogAt = new Map();
@@ -200,14 +187,6 @@ function getAbsorptionAmplifier(player) {
   }
 }
 
-function hasEffect(player, typeId) {
-  try {
-    return !!player.getEffect(typeId);
-  } catch (e) {
-    return false;
-  }
-}
-
 function getDamageCause(event) {
   try {
     return event.damageSource ? event.damageSource.cause : undefined;
@@ -230,17 +209,8 @@ function isPlayerAlive(player) {
   }
 }
 
-function copyStack(stack) {
-  try {
-    if (stack && typeof stack.clone === "function") return stack.clone();
-  } catch (e) {
-    // копия не нужна — вернём исходный стак
-  }
-  return stack;
-}
-
-// Ищет тотем в основной руке (текущий слот хотбара), затем во второй руке.
-// Порядок совпадает с ванильным тотемом: сначала основная, потом вторая.
+// Ищет «Бесконечный тотем» в основной руке (текущий слот хотбара), затем во
+// второй руке. Обычный тотем бессмертия не ищем: его скрипт не трогает.
 function findHeldTotem(player) {
   const hotbarSlot = getSelectedSlot(player);
   let main;
@@ -260,7 +230,7 @@ function findHeldTotem(player) {
   if (main === undefined) {
     main = getStackFromSlot(getEquippable(player), EquipmentSlot.Mainhand);
   }
-  if (isTotemStack(main)) {
+  if (isInfiniteTotemStack(main)) {
     return {
       hand: "main",
       slot: EquipmentSlot.Mainhand,
@@ -270,7 +240,7 @@ function findHeldTotem(player) {
   }
 
   const off = getStackFromSlot(getEquippable(player), EquipmentSlot.Offhand);
-  if (isTotemStack(off)) {
+  if (isInfiniteTotemStack(off)) {
     return {
       hand: "off",
       slot: EquipmentSlot.Offhand,
@@ -282,42 +252,6 @@ function findHeldTotem(player) {
   return undefined;
 }
 
-function readHeldStack(player, hand, hotbarSlot, slot) {
-  if (hand === "main" && typeof hotbarSlot === "number") {
-    const container = getContainer(player);
-    if (container) {
-      try {
-        return container.getItem(hotbarSlot);
-      } catch (e) {
-        // слот недоступен — пробуем через экипировку
-      }
-    }
-  }
-  const eq = getEquippable(player);
-  return getStackFromSlot(eq, slot);
-}
-
-function writeHeldStack(player, hand, hotbarSlot, slot, stack) {
-  if (hand === "main" && typeof hotbarSlot === "number") {
-    const container = getContainer(player);
-    if (container) {
-      try {
-        container.setItem(hotbarSlot, stack);
-        return true;
-      } catch (e) {
-        // слот недоступен — пробуем через экипировку
-      }
-    }
-  }
-  const eq = getEquippable(player);
-  if (!eq) return false;
-  try {
-    return eq.setEquipment(slot, stack) !== false;
-  } catch (e) {
-    return false;
-  }
-}
-
 function isFatalDamageForPlayer(player, damage) {
   const health = getHealthValue(player);
   if (typeof health !== "number") {
@@ -325,17 +259,6 @@ function isFatalDamageForPlayer(player, damage) {
     return true;
   }
   return isFatalDamage(damage, health, getAbsorptionAmplifier(player));
-}
-
-function snapshotOf(held) {
-  return {
-    hand: held.hand,
-    slot: held.slot,
-    hotbarSlot: held.hotbarSlot,
-    typeId: held.stack.typeId,
-    amount: held.stack.amount,
-    original: copyStack(held.stack),
-  };
 }
 
 function formatNumber(value) {
@@ -418,16 +341,6 @@ function addTotemEffects(player) {
   );
 }
 
-function applyFireResistance(player) {
-  addEffectSafe(
-    player,
-    C.FIRE_RESISTANCE_EFFECT,
-    C.FIRE_RESISTANCE_TICKS,
-    C.FIRE_RESISTANCE_AMPLIFIER,
-    "огнестойкости"
-  );
-}
-
 function playTotemFeedback(player) {
   try {
     player.playSound(C.TOTEM_SOUND, {
@@ -455,157 +368,6 @@ function showActionBar(player, text) {
   } catch (e) {
     // экран недоступен — не критично
   }
-}
-
-// ============================================================================
-//  Возврат тотема, если ванильный тотем всё же израсходован
-// ============================================================================
-
-function planRestore(player, snap, cause, damage) {
-  const existing = restorePlans.get(player.id);
-  if (
-    existing &&
-    existing.snap &&
-    existing.snap.typeId === snap.typeId &&
-    existing.snap.amount >= snap.amount
-  ) {
-    return;
-  }
-  const now = system.currentTick;
-  restorePlans.set(player.id, {
-    snap: {
-      hand: snap.hand,
-      slot: snap.slot,
-      hotbarSlot: snap.hotbarSlot,
-      typeId: snap.typeId,
-      amount: snap.amount,
-      original: copyStack(snap.original),
-    },
-    tick: now,
-    expiresAt: now + 10,
-    cause,
-    damage,
-  });
-}
-
-function addTotemToInventory(player, snap, reason) {
-  const stack = copyStack(snap.original);
-  const container = getContainer(player);
-  let left = stack;
-  if (container && typeof container.addItem === "function") {
-    try {
-      left = container.addItem(stack);
-    } catch (e) {
-      left = stack;
-    }
-  }
-  if (!left) {
-    finishRestore(player, snap, reason);
-    return true;
-  }
-  try {
-    const dimension = player.dimension;
-    if (dimension && typeof dimension.spawnItem === "function") {
-      dimension.spawnItem(left, player.location);
-      finishRestore(player, snap, reason);
-      return true;
-    }
-  } catch (e) {
-    // ниже сообщим об ошибке
-  }
-  reportError(
-    "не удалось вернуть тотем в руку",
-    new Error("рука и инвентарь заняты"),
-    player
-  );
-  return false;
-}
-
-function finishRestore(player, snap, reason) {
-  applyFireResistance(player);
-  showActionBar(player, "§dТотем бессмертия спас тебя и остался в руке.");
-  const handText =
-    snap.hand === "off"
-      ? "во вторую руку"
-      : typeof snap.hotbarSlot === "number"
-        ? "в основную руку (слот " + (snap.hotbarSlot + 1) + ")"
-        : "в основную руку";
-  const line =
-    C.CHAT_PREFIX +
-    "§a" +
-    describeItem(snap.typeId) +
-    " возвращён " +
-    handText +
-    ": " +
-    reason +
-    ", количество " +
-    snap.amount +
-    ". Огнестойкость I на " +
-    Math.round(C.FIRE_RESISTANCE_TICKS / 20) +
-    " с.";
-  try {
-    player.sendMessage(line);
-  } catch (e) {
-    reportError("сообщение о возврате тотема", e, player);
-  }
-}
-
-// Возвращает тотем в руку из снимка, если его там меньше, чем было.
-// Повторный вызов безопасен: если тотем уже на месте, ничего не делает.
-function restoreTotem(player, snap, reason) {
-  if (!snap || !player || !isPlayerAlive(player)) return false;
-  try {
-    const current = readHeldStack(player, snap.hand, snap.hotbarSlot, snap.slot);
-    const sameType = !!current && current.typeId === snap.typeId;
-    const currentAmount =
-      current && typeof current.amount === "number" ? current.amount : 0;
-
-    if (sameType && currentAmount >= snap.amount) {
-      return false;
-    }
-    if (current && !sameType) {
-      return addTotemToInventory(player, snap, reason);
-    }
-
-    const ok = writeHeldStack(
-      player,
-      snap.hand,
-      snap.hotbarSlot,
-      snap.slot,
-      copyStack(snap.original)
-    );
-    if (!ok) {
-      return addTotemToInventory(player, snap, reason);
-    }
-    finishRestore(player, snap, reason);
-    return true;
-  } catch (e) {
-    reportError("возврат тотема", e, player);
-    return false;
-  }
-}
-
-function handleRestorePlan(player, plan) {
-  if (!plan || !plan.snap) return false;
-  const snap = plan.snap;
-  const current = readHeldStack(player, snap.hand, snap.hotbarSlot, snap.slot);
-  const sameType = !!current && current.typeId === snap.typeId;
-  const currentAmount =
-    current && typeof current.amount === "number" ? current.amount : 0;
-
-  if (sameType && currentAmount >= snap.amount) {
-    // Тотем на месте: ванильный тотем не израсходован (удар отменён).
-    return false;
-  }
-  if (current && !sameType) {
-    // В слоте уже другой предмет — не перезаписываем его.
-    restorePlans.delete(player.id);
-    return false;
-  }
-  restorePlans.delete(player.id);
-  const reason =
-    "запасной возврат после срабатывания (" + describeCause(plan.cause) + ")";
-  return restoreTotem(player, snap, reason);
 }
 
 // ============================================================================
@@ -705,7 +467,7 @@ function activateTotem(player, info) {
     }
 
     playTotemFeedback(player);
-    showActionBar(player, "§dТотем бессмертия спас тебя и остался в руке.");
+    showActionBar(player, "§dБесконечный тотем спас тебя и остался в руке.");
 
     const line =
       C.CHAT_PREFIX +
@@ -726,85 +488,8 @@ function activateTotem(player, info) {
     } catch (e) {
       reportError("сообщение о срабатывании тотема", e, player);
     }
-
-    // Если ванильный тотем на месте — запасной план возврата больше не нужен.
-    const plan = restorePlans.get(player.id);
-    if (plan) {
-      handleRestorePlan(player, plan);
-      restorePlans.delete(player.id);
-    }
   } catch (e) {
     reportError("срабатывание тотема", e, player);
-  }
-}
-
-// ============================================================================
-//  Контроль наличия тотема в руке (запасной механизм каждый тик)
-// ============================================================================
-
-function looksLikeTotemActivation(player) {
-  const health = getHealthValue(player);
-  if (typeof health === "number" && health <= 1) return true;
-  return (
-    hasEffect(player, C.REGENERATION_EFFECT) &&
-    hasEffect(player, C.ABSORPTION_EFFECT)
-  );
-}
-
-function monitorPlayer(player, now) {
-  if (!isPlayerAlive(player)) return;
-  const held = findHeldTotem(player);
-
-  if (held) {
-    const snap = snapshotOf(held);
-    snap.tick = now;
-    lastHeld.set(player.id, snap);
-    return;
-  }
-
-  const prev = lastHeld.get(player.id);
-  if (!prev) return;
-
-  // Игрок больше не держит тотем. Возвращаем его только если есть признаки
-  // срабатывания тотема (здоровье 1 или эффекты регенерации и поглощения),
-  // либо если был план возврата. Иначе это обычное перемещение предмета.
-  if (!looksLikeTotemActivation(player)) {
-    if (now - (prev.tick || 0) > 100) lastHeld.delete(player.id);
-    return;
-  }
-
-  const reason = "контроль наличия тотема в руке (тик " + now + ")";
-  if (restoreTotem(player, prev, reason)) {
-    lastHeld.delete(player.id);
-  }
-}
-
-function monitorTick() {
-  try {
-    const now = system.currentTick;
-
-    for (const [id, plan] of Array.from(restorePlans.entries())) {
-      if (now > plan.expiresAt) {
-        restorePlans.delete(id);
-      }
-    }
-
-    let players = [];
-    try {
-      players = world.getAllPlayers() || [];
-    } catch (e) {
-      players = [];
-    }
-
-    for (const player of players) {
-      try {
-        monitorPlayer(player, now);
-      } catch (e) {
-        reportError("контроль тотема", e, player);
-      }
-    }
-  } catch (e) {
-    logConsole("Ошибка контроля тотема: " + errorText(e));
   }
 }
 
@@ -821,7 +506,7 @@ function greetPlayer(player) {
     C.ADDON_VERSION +
     ", API @minecraft/server " +
     C.API_VERSION +
-    ". Бесконечный тотем и Тотем бессмертия не расходуются.";
+    ". Бесконечный тотем не расходуется. Тотем бессмертия расходуется как в ваниле.";
   if (startupErrors.length > 0) {
     text += " §cОшибки запуска: " + startupErrors.join("; ");
   }
@@ -845,6 +530,8 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
       if (!isPlayerEntity(player)) return;
       if (!isPlayerAlive(player)) return;
 
+      // Работаем только с «Бесконечным тотемом». Обычный тотем бессмертия
+      // не трогаем: он срабатывает и расходуется как в ваниле.
       const held = findHeldTotem(player);
       if (!held) return;
 
@@ -854,16 +541,6 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
           ? event.damage
           : 0;
       const health = getHealthValue(player);
-      const snap = snapshotOf(held);
-      const tracked = copySnapshotForTracking(snap);
-      tracked.tick = system.currentTick;
-      lastHeld.set(player.id, tracked);
-
-      if (isVanillaTotemType(held.stack.typeId)) {
-        // Запасной план: если отмена не сработает и ванильный тотем
-        // израсходуется, вернуть его в ту же руку.
-        planRestore(player, snap, cause, damage);
-      }
 
       const fatal = cause === "selfDestruct" || isFatalDamageForPlayer(player, damage);
       if (!fatal) {
@@ -871,8 +548,7 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
         return;
       }
 
-      // Отменяем смертельный удар сами: ванильный тотем остаётся в руке,
-      // а «Бесконечный тотем» работает так же, как ванильный.
+      // Отменяем смертельный удар: «Бесконечный тотем» остаётся в руке.
       event.cancel = true;
       scheduleActivation(player, {
         cause,
@@ -902,17 +578,6 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
   });
 });
 
-function copySnapshotForTracking(snap) {
-  return {
-    hand: snap.hand,
-    slot: snap.slot,
-    hotbarSlot: snap.hotbarSlot,
-    typeId: snap.typeId,
-    amount: snap.amount,
-    original: copyStack(snap.original),
-  };
-}
-
 function logNonFatal(player, cause, damage, health) {
   const now = system.currentTick;
   const last = nonFatalLogAt.get(player.id);
@@ -929,61 +594,6 @@ function logNonFatal(player, cause, damage, health) {
       " — не смертельный, тотем не тронут."
   );
 }
-
-subscribeSafe("world.afterEvents.entityHurt", () => {
-  world.afterEvents.entityHurt.subscribe((event) => {
-    try {
-      const player = event.hurtEntity;
-      if (!isPlayerEntity(player)) return;
-      const cause = getDamageCause(event);
-      const damage =
-        typeof event.damage === "number" && Number.isFinite(event.damage)
-          ? event.damage
-          : 0;
-      lastHurt.set(player.id, { tick: system.currentTick, cause, damage });
-
-      const plan = restorePlans.get(player.id);
-      if (plan) {
-        handleRestorePlan(player, plan);
-      }
-    } catch (e) {
-      reportError("обработка урона после события", e);
-    }
-  });
-});
-
-subscribeSafe("world.afterEvents.entityHeal", () => {
-  world.afterEvents.entityHeal.subscribe((event) => {
-    try {
-      const player = event.healedEntity;
-      if (!isPlayerEntity(player)) return;
-      const source = event.healSource;
-      const cause = source && source.cause !== undefined ? String(source.cause) : "";
-      if (cause.toLowerCase().indexOf("totem") < 0) return;
-
-      // Ванильный тотем сработал, значит наш beforeEvent удар не отменил.
-      const plan = restorePlans.get(player.id);
-      const snap = plan && plan.snap ? plan.snap : lastHeld.get(player.id);
-      restorePlans.delete(player.id);
-      logConsole(
-        "Событие лечения тотемом: " +
-          (player.name || player.id) +
-          ", причина " +
-          cause +
-          (snap ? ", возвращаю " + snap.typeId : ", снимка тотема нет")
-      );
-      if (!snap) return;
-      const restored = restoreTotem(
-        player,
-        snap,
-        "возврат после события лечения тотемом (" + cause + ")"
-      );
-      if (restored) lastHeld.delete(player.id);
-    } catch (e) {
-      reportError("обработка лечения тотемом", e);
-    }
-  });
-});
 
 subscribeSafe("world.afterEvents.playerSpawn", () => {
   world.afterEvents.playerSpawn.subscribe((event) => {
@@ -1029,13 +639,6 @@ subscribeSafe("world.afterEvents.playerLeave", () => {
 
 function handledPlayerLeave(id) {
   pendingActivation.delete(id);
-  restorePlans.delete(id);
-  lastHeld.delete(id);
-  lastHurt.delete(id);
   nonFatalLogAt.delete(id);
   greeted.delete(id);
 }
-
-subscribeSafe("system.runInterval", () => {
-  system.runInterval(monitorTick, 1);
-});

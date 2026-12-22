@@ -1,4 +1,4 @@
-// Тесты «Бесконечного тотема» 1.1.0 на заглушке @minecraft/server 2.12.0.
+// Тесты «Бесконечного тотема» 1.2.0 на заглушке @minecraft/server 2.12.0.
 // Запуск из папки bedrock-infinite-totem:
 //   node --experimental-loader ./tests/loader.mjs ./tests/run-tests.mjs
 
@@ -12,7 +12,6 @@ import {
   setOffhand,
   getOffhand,
   triggerHurt,
-  triggerHeal,
   triggerSpawn,
   triggerJoin,
   ItemStack,
@@ -62,12 +61,13 @@ function assertTotemEffects(player) {
   assert.equal(fire.duration, 800, "длительность огнестойкости 800 тиков");
 }
 
-await test("логика: оба тотема, смертельный урон, пустота, поверхность", () => {
-  assert.equal(L.isTotemStack({ typeId: "minecraft:totem_of_undying", amount: 1 }), true);
-  assert.equal(L.isTotemStack({ typeId: "infinite_totem:infinite_totem", amount: 1 }), true);
-  assert.equal(L.isTotemStack({ typeId: "minecraft:totem_of_undying", amount: 0 }), false);
-  assert.equal(L.isTotemStack({ typeId: "minecraft:apple", amount: 1 }), false);
-  assert.equal(L.isTotemStack(undefined), false);
+await test("логика: только Бесконечный тотем бесконечный, смертельный урон, пустота, поверхность", () => {
+  assert.equal(L.isInfiniteTotemStack({ typeId: "infinite_totem:infinite_totem", amount: 1 }), true);
+  assert.equal(L.isInfiniteTotemStack({ typeId: "infinite_totem:infinite_totem", amount: 2 }), true);
+  assert.equal(L.isInfiniteTotemStack({ typeId: "infinite_totem:infinite_totem", amount: 0 }), false);
+  assert.equal(L.isInfiniteTotemStack({ typeId: "minecraft:totem_of_undying", amount: 1 }), false);
+  assert.equal(L.isInfiniteTotemStack({ typeId: "minecraft:apple", amount: 1 }), false);
+  assert.equal(L.isInfiniteTotemStack(undefined), false);
   assert.equal(L.isVanillaTotemType("minecraft:totem_of_undying"), true);
   assert.equal(L.isVanillaTotemType("infinite_totem:infinite_totem"), false);
   assert.equal(L.isCustomTotemType("infinite_totem:infinite_totem"), true);
@@ -101,13 +101,13 @@ await test("Бесконечный тотем в основной руке: см
 
   const result = triggerHurt(p, { damage: 5, cause: "entityAttack" });
   assert.equal(result.canceled, true, "смертельный удар должен быть отменён скриптом");
-  assert.equal(result.consumed, false, "ванильный тотем не должен тратиться");
+  assert.equal(result.consumed, false, "Бесконечный тотем не должен тратиться");
   advance(1);
 
   assertTotemEffects(p);
   const held = p.container.getItem(0);
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "Бесконечный тотем остался в руке");
-  assert.ok(p.actionBars.some((text) => text.includes("Тотем бессмертия спас")));
+  assert.ok(p.actionBars.some((text) => text.includes("Бесконечный тотем спас")));
   assert.ok(hasMessage("Тотем сработал"), "должно быть сообщение о срабатывании");
   assert.ok(hasMessage("Бесконечный тотем"), "должно быть имя предмета");
   assert.ok(hasMessage("основная рука"), "должна быть указана рука");
@@ -131,40 +131,58 @@ await test("Бесконечный тотем во второй руке: сме
   assert.ok(hasMessage("вторая рука"));
 });
 
-await test("ванильный тотем в основной руке не расходуется: удар отменён, предмет остался", () => {
+await test("Бесконечный тотем в стаке (2 шт., слот 3): количество сохраняется, соседний слот не тронут", () => {
+  resetWorld();
+  const p = addPlayer("custom-stack", { x: 0, y: 64, z: 0 });
+  setMainhand(p, custom(2), 3);
+  p.container.setItem(1, new ItemStack("minecraft:apple", 1));
+  p.health.currentValue = 2;
+
+  const result = triggerHurt(p, { damage: 10, cause: "fall" });
+  assert.equal(result.canceled, true);
+  assert.equal(result.consumed, false);
+  advance(1);
+
+  const held = p.container.getItem(3);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 2, "оба тотема на месте");
+  assert.equal(p.container.getItem(1).typeId, "minecraft:apple", "соседний слот не тронут");
+  assertTotemEffects(p);
+});
+
+await test("ванильный тотем в основной руке расходуется как в ваниле и не возвращается", () => {
   resetWorld();
   const p = addPlayer("vanilla-main", { x: 0, y: 64, z: 0 });
   setMainhand(p, vanilla(1), 0);
   p.health.currentValue = 2;
 
   const result = triggerHurt(p, { damage: 10, cause: "fall" });
-  assert.equal(result.canceled, true);
-  assert.equal(result.consumed, false, "ванильный тотем не должен срабатывать и тратиться");
-  advance(1);
+  assert.equal(result.canceled, false, "скрипт не должен отменять удар с ванильным тотемом");
+  assert.equal(result.consumed, true, "ванильный тотем должен израсходоваться");
+  advance(5);
 
-  const held = p.container.getItem(0);
-  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "тотем бессмертия остался в руке");
-  assertTotemEffects(p);
-  assert.ok(hasMessage("Тотем бессмертия"));
-  assert.ok(hasMessage("смертельный урон (fall)"));
+  assert.equal(p.container.getItem(0), undefined, "ванильный тотем не возвращается в руку");
+  assert.ok(!p.effects.has("fire_resistance"), "скрипт не добавляет эффекты при ванильном срабатывании");
+  assert.ok(!hasMessage("Тотем сработал"), "скрипт не должен писать о срабатывании");
+  assert.ok(!hasMessage("возвращён"), "не должно быть сообщения о возврате");
+  assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
 });
 
-await test("ванильный тотем во второй руке не расходуется", () => {
+await test("ванильный тотем во второй руке расходуется и не возвращается", () => {
   resetWorld();
   const p = addPlayer("vanilla-off", { x: 0, y: 64, z: 0 });
   setOffhand(p, vanilla(1));
   p.health.currentValue = 2;
 
   const result = triggerHurt(p, { damage: 8, cause: "entityAttack" });
-  assert.equal(result.canceled, true);
-  advance(1);
+  assert.equal(result.canceled, false);
+  assert.equal(result.consumed, true);
+  advance(5);
 
-  const off = getOffhand(p);
-  assert.ok(off && off.typeId === C.VANILLA_TOTEM_ID && off.amount === 1, "тотем остался во второй руке");
-  assertTotemEffects(p);
+  assert.equal(getOffhand(p), undefined, "тотем исчез из второй руки и не вернулся");
+  assert.ok(!hasMessage("возвращён"));
 });
 
-await test("стак из 2 ванильных тотемов в слоте 3: количество сохраняется", () => {
+await test("стак из 2 ванильных тотемов: тратится один, остаётся один, стак не пополняется", () => {
   resetWorld();
   const p = addPlayer("vanilla-stack", { x: 0, y: 64, z: 0 });
   setMainhand(p, vanilla(2), 3);
@@ -172,13 +190,31 @@ await test("стак из 2 ванильных тотемов в слоте 3: �
   p.health.currentValue = 2;
 
   const result = triggerHurt(p, { damage: 10, cause: "fall" });
-  assert.equal(result.canceled, true);
-  advance(1);
+  assert.equal(result.canceled, false);
+  assert.equal(result.consumed, true);
+  advance(5);
 
   const held = p.container.getItem(3);
-  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 2, "оба тотема на месте");
+  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "в стеке остался один тотем");
   assert.equal(p.container.getItem(1).typeId, "minecraft:apple", "соседний слот не тронут");
-  assertTotemEffects(p);
+});
+
+await test("ванильный тотем не спасает от /kill в пустоте: скрипт не вмешивается и не возвращает тотем", () => {
+  resetWorld();
+  const p = addPlayer("vanilla-kill", { x: 10.7, y: -100, z: -3.2 });
+  setMainhand(p, vanilla(1), 2);
+  p.selectedSlotIndex = 2;
+  p.health.currentValue = 20;
+
+  const result = triggerHurt(p, { damage: 100000, cause: "selfDestruct" });
+  assert.equal(result.canceled, false, "/kill с ванильным тотемом не отменяется");
+  advance(5);
+
+  assert.equal(p.teleports.length, 0, "скрипт не переносит игрока");
+  assert.equal(p.health.currentValue, 0);
+  const held = p.container.getItem(2);
+  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "тотем остался в руке и не был тронут");
+  assert.ok(!hasMessage("Тотем сработал"));
 });
 
 await test("/kill с Бесконечным тотемом: удар отменён, эффекты, без телепорта на поверхности", () => {
@@ -203,11 +239,12 @@ await test("/kill с Бесконечным тотемом: удар отмен�
   assert.ok(hasMessage("вторая рука"));
 });
 
-await test("/kill на y=-100 с ванильным тотемом: перенос на поверхность в те же X/Z, тотем остался", () => {
+await test("/kill в пустоте с Бесконечным тотемом в основной руке: перенос на поверхность в те же X/Z, оба тотема целы", () => {
   resetWorld();
   const p = addPlayer("kill-void", { x: 10.7, y: -100, z: -3.2 });
-  setMainhand(p, vanilla(1), 2);
+  setMainhand(p, custom(1), 2);
   p.selectedSlotIndex = 2;
+  setOffhand(p, vanilla(1));
   p.health.currentValue = 20;
 
   const result = triggerHurt(p, { damage: 100000, cause: "selfDestruct" });
@@ -220,7 +257,9 @@ await test("/kill на y=-100 с ванильным тотемом: перено
   assert.ok(p.velocityClears >= 1, "скорость сброшена");
   assertTotemEffects(p);
   const held = p.container.getItem(2);
-  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1);
+  const off = getOffhand(p);
+  assert.ok(off && off.typeId === C.VANILLA_TOTEM_ID && off.amount === 1, "ванильный тотем во второй руке не тронут");
   assert.ok(hasMessage("Перенос из пустоты"));
 });
 
@@ -262,17 +301,17 @@ await test("пустота: поверхность ищется над водо�
     return air;
   };
   const p = addPlayer("void-water", { x: 1.2, y: -70, z: 2.4 });
-  setMainhand(p, vanilla(1), 0);
+  setMainhand(p, custom(1), 0);
 
   triggerHurt(p, { damage: 100, cause: "void" });
   advance(1);
   assert.equal(p.location.y, 71, "игрок стоит на твёрдом блоке под водой");
 });
 
-await test("несмертельный удар с тотемом: не отменяется, тотем не тратится, эффектов нет", () => {
+await test("несмертельный удар с Бесконечным тотемом: не отменяется, тотем не тратится, эффектов нет", () => {
   resetWorld();
   const p = addPlayer("nonfatal", { x: 0, y: 64, z: 0 });
-  setMainhand(p, vanilla(1), 0);
+  setMainhand(p, custom(1), 0);
   p.health.currentValue = 20;
 
   const result = triggerHurt(p, { damage: 5, cause: "entityAttack" });
@@ -282,7 +321,7 @@ await test("несмертельный удар с тотемом: не отме
   assert.ok(!p.effects.has("fire_resistance"), "огнестойкость не должна выдаваться");
   advance(1);
   const held = p.container.getItem(0);
-  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1);
   assert.ok(hasMessage("не смертельный"));
   assert.ok(hasMessage("entityAttack"));
 });
@@ -305,69 +344,27 @@ await test("нет тотема: удары не отменяются, тоте�
   assert.equal(p2.messages.length, 0);
 });
 
-await test("запасной возврат: ванильный тотем израсходован без beforeEvent — возврат по событию лечения тотемом", () => {
+await test("ванильный тотем без beforeEvent и без события лечения: тратится и не возвращается", () => {
   resetWorld();
-  const p = addPlayer("fallback-heal", { x: 0, y: 64, z: 0 });
+  const p = addPlayer("vanilla-no-return", { x: 0, y: 64, z: 0 });
   setMainhand(p, vanilla(1), 0);
   p.health.currentValue = 2;
-  advance(1); // контроль запоминает тотем в руке
+  advance(1);
 
-  // beforeEvent пропущен: ванильный тотем срабатывает и тратится.
-  const result = triggerHurt(p, { damage: 5, cause: "entityAttack", skipBefore: true });
+  const result = triggerHurt(p, {
+    damage: 5,
+    cause: "entityAttack",
+    skipBefore: true,
+    skipHealEvent: true,
+  });
   assert.equal(result.canceled, false);
-  assert.equal(result.consumed, true, "без отмены ванильный тотем израсходован");
+  assert.equal(result.consumed, true, "ванильный тотем израсходован");
+  assert.equal(p.container.getItem(0), undefined, "слот пуст сразу после срабатывания");
 
-  const held = p.container.getItem(0);
-  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "тотем возвращён в руку");
-  assert.ok(p.effects.has("fire_resistance"), "огнестойкость добавлена при возврате");
-  assert.ok(hasMessage("возвращён"), "должно быть сообщение о возврате");
-  assert.ok(hasMessage("лечения тотемом"), "должна быть причина возврата");
-
-  advance(1);
-  const again = p.container.getItem(0);
-  assert.equal(again.amount, 1, "повторный возврат не дублирует предмет");
-});
-
-await test("запасной возврат: тотем исчез без событий — контроль в руке возвращает его на следующем тике", () => {
-  resetWorld();
-  const p = addPlayer("fallback-monitor", { x: 0, y: 64, z: 0 });
-  setMainhand(p, vanilla(1), 0);
-  p.health.currentValue = 2;
-  advance(1); // контроль запоминает тотем
-
-  // Имитируем ванильное срабатывание без событий: слот пуст, здоровье 1, эффекты тотема.
-  p.container.setItem(0, undefined);
-  p.health.currentValue = 1;
-  p.effects.clear();
-  p.addEffect("regeneration", 900, { amplifier: 1 });
-  p.addEffect("absorption", 100, { amplifier: 1 });
-  advance(1);
-
-  const held = p.container.getItem(0);
-  assert.ok(held && held.typeId === C.VANILLA_TOTEM_ID && held.amount === 1, "тотем возвращён контролем");
-  assert.ok(p.effects.has("fire_resistance"));
-  assert.ok(hasMessage("возвращён"));
-  assert.ok(hasMessage("контроль наличия тотема в руке"));
-
-  advance(3);
-  assert.equal(p.container.getItem(0).amount, 1, "предмет не дублируется");
-});
-
-await test("если тотем просто переложили в другой слот, контроль не создаёт копию", () => {
-  resetWorld();
-  const p = addPlayer("moved", { x: 0, y: 64, z: 0 });
-  setMainhand(p, vanilla(1), 0);
-  p.health.currentValue = 20;
-  advance(1);
-
-  p.container.setItem(0, undefined);
-  p.container.setItem(5, vanilla(1));
-  advance(3);
-
-  assert.equal(p.container.getItem(0), undefined, "пустой слот остался пустым");
-  const moved = p.container.getItem(5);
-  assert.ok(moved && moved.typeId === C.VANILLA_TOTEM_ID && moved.amount === 1, "тотем остался в слоте 5");
-  assert.ok(!hasMessage("возвращён"), "сообщения о возврате быть не должно");
+  advance(10);
+  assert.equal(p.container.getItem(0), undefined, "тотем не возвращён ни контролем, ни событиями");
+  assert.ok(!hasMessage("возвращён"));
+  assert.ok(!hasMessage("Ошибка"));
 });
 
 await test("ошибка переноса из пустоты пишется в чат, но игрок всё равно спасён", () => {
@@ -388,15 +385,16 @@ await test("ошибка переноса из пустоты пишется в 
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем остался в руке");
 });
 
-await test("приветствие при входе: метка, версия 1.1.0, API и сообщение о загрузке", () => {
+await test("приветствие при входе: метка, версия 1.2.0, API и правило расхода ванильного тотема", () => {
   resetWorld();
   const p = addPlayer("greet", { x: 0, y: 64, z: 0 });
   triggerSpawn(p, true);
   assert.ok(hasMessage("[Бесконечный тотем]"));
   assert.ok(hasMessage("Скрипт загружен"));
   assert.ok(hasMessage("Версия аддона " + C.ADDON_VERSION));
-  assert.equal(C.ADDON_VERSION, "1.1.0");
+  assert.equal(C.ADDON_VERSION, "1.2.0");
   assert.ok(hasMessage("API @minecraft/server 2.12.0"));
+  assert.ok(hasMessage("Тотем бессмертия расходуется как в ваниле"));
   assert.equal(countMessages("Скрипт загружен"), 1, "приветствие показывается один раз");
   triggerSpawn(p, true);
   assert.equal(countMessages("Скрипт загружен"), 1, "повторный спавн не дублирует приветствие");

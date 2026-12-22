@@ -4,14 +4,14 @@
     "name": "pack.name",
     "description": "pack.description",
     "uuid": "68996f85-1b69-4cda-ba49-6a132139e1fa",
-    "version": [1, 1, 0],
+    "version": [1, 2, 0],
     "min_engine_version": [1, 26, 70]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "2b52731e-5914-4936-85e4-8c207887d571",
-      "version": [1, 1, 0],
+      "version": [1, 2, 0],
       "description": "Infinite Totem resource pack (pack names, texts, item texture and icon)"
     }
   ],

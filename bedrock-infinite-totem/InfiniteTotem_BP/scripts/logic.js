@@ -12,14 +12,11 @@ export function isCustomTotemType(typeId) {
   return typeId === C.CUSTOM_TOTEM_ID;
 }
 
-export function isTotemType(typeId) {
-  return isVanillaTotemType(typeId) || isCustomTotemType(typeId);
-}
-
-export function isTotemStack(stack) {
+// Бесконечным (не расходуемым) считается только предмет аддона.
+export function isInfiniteTotemStack(stack) {
   return (
     !!stack &&
-    isTotemType(stack.typeId) &&
+    isCustomTotemType(stack.typeId) &&
     typeof stack.amount === "number" &&
     stack.amount > 0
   );
