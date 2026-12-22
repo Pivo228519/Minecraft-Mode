@@ -1,0 +1,32 @@
+name: Create or update Infinite Totem release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/infinite-totem-release.yml
+      - bedrock-infinite-totem/InfiniteTotem.mcaddon
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=infinite-totem-1.0
+          FILE=bedrock-infinite-totem/InfiniteTotem.mcaddon
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" "$FILE" \
+              --title "Infinite Totem 1.0.0 (Bedrock)" \
+              --notes "Infinite Totem addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). The Totem of Undying is never consumed, saves from /kill and the void, and pulls the player back to the surface." \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh release upload "$TAG" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
+          fi
