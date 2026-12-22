@@ -37,6 +37,60 @@ export function isFatalDamage(damage, health) {
   return damage >= health;
 }
 
+// --- Счётчик спасений -------------------------------------------------------
+
+// Следующее значение счётчика: к текущему числу прибавляется 1.
+// Неизвестное или отрицательное значение считается нулём.
+export function incrementSaveCount(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return 1;
+  }
+  return Math.floor(value) + 1;
+}
+
+// Строка lore с числом спасений, например «Спасений: 3».
+export function formatSaveLore(count) {
+  if (typeof count !== "number" || !Number.isFinite(count) || count < 0) {
+    return C.SAVE_LORE_PREFIX + "0";
+  }
+  return C.SAVE_LORE_PREFIX + String(Math.floor(count));
+}
+
+// --- Волна при срабатывании тотема ------------------------------------------
+
+export function distance3D(a, b) {
+  if (!a || !b) return Infinity;
+  const dx = (typeof a.x === "number" ? a.x : 0) - (typeof b.x === "number" ? b.x : 0);
+  const dy = (typeof a.y === "number" ? a.y : 0) - (typeof b.y === "number" ? b.y : 0);
+  const dz = (typeof a.z === "number" ? a.z : 0) - (typeof b.z === "number" ? b.z : 0);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// Цель попадает под волну, если она не дальше радиуса от игрока.
+export function isInWaveRadius(origin, target, radius = C.WAVE_RADIUS) {
+  if (typeof radius !== "number" || !Number.isFinite(radius) || radius < 0) {
+    return false;
+  }
+  return distance3D(origin, target) <= radius;
+}
+
+// Вектор отброса от игрока наружу: направление от origin к target по X/Z,
+// длина равна strength. Если цель стоит точно на игроке, берётся направление +X.
+export function knockbackVector(origin, target, strength = C.WAVE_STRENGTH) {
+  const s = typeof strength === "number" && Number.isFinite(strength) ? strength : 0;
+  const ox = origin && typeof origin.x === "number" ? origin.x : 0;
+  const oz = origin && typeof origin.z === "number" ? origin.z : 0;
+  const tx = target && typeof target.x === "number" ? target.x : ox;
+  const tz = target && typeof target.z === "number" ? target.z : oz;
+  const dx = tx - ox;
+  const dz = tz - oz;
+  const length = Math.sqrt(dx * dx + dz * dz);
+  if (length < 1e-6) {
+    return { x: s, z: 0 };
+  }
+  return { x: (dx / length) * s, z: (dz / length) * s };
+}
+
 export function dimensionMinY(dimension) {
   try {
     const range = dimension && dimension.heightRange;

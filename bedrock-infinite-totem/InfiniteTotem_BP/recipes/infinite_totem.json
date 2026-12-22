@@ -1,0 +1,32 @@
+{
+  "format_version": "1.26.70",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "infinite_totem:infinite_totem"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "minecraft:totem_of_undying"
+      },
+      {
+        "item": "minecraft:nether_star"
+      },
+      {
+        "item": "minecraft:netherite_ingot",
+        "count": 4
+      }
+    ],
+    "unlock": [
+      {
+        "context": "AlwaysUnlocked"
+      }
+    ],
+    "result": {
+      "item": "infinite_totem:infinite_totem",
+      "count": 1
+    }
+  }
+}

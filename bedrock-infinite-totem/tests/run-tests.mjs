@@ -1,4 +1,4 @@
-// Тесты «Бесконечного тотема» 1.5.0 на заглушке @minecraft/server 2.12.0.
+// Тесты «Бесконечного тотема» 1.6.0 на заглушке @minecraft/server 2.12.0.
 // Запуск из папки bedrock-infinite-totem:
 //   node --experimental-loader ./tests/loader.mjs ./tests/run-tests.mjs
 
@@ -8,6 +8,7 @@ import {
   advance,
   resetWorld,
   addPlayer,
+  addMob,
   setMainhand,
   setOffhand,
   getOffhand,
@@ -559,14 +560,14 @@ await test("при уроне и срабатывании тотема в чат
   assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
 });
 
-await test("приветствие при входе: метка, версия 1.5.0, API и правило расхода ванильного тотема", () => {
+await test("приветствие при входе: метка, версия 1.6.0, API и правило расхода ванильного тотема", () => {
   resetWorld();
   const p = addPlayer("greet", { x: 0, y: 64, z: 0 });
   triggerSpawn(p, true);
   assert.ok(hasMessage("[Бесконечный тотем]"));
   assert.ok(hasMessage("Скрипт загружен"));
   assert.ok(hasMessage("Версия аддона " + C.ADDON_VERSION));
-  assert.equal(C.ADDON_VERSION, "1.5.0");
+  assert.equal(C.ADDON_VERSION, "1.6.0");
   assert.ok(hasMessage("API @minecraft/server 2.12.0"));
   assert.ok(hasMessage("Тотем бессмертия расходуется как в ваниле"));
   assert.ok(hasMessage("без перезарядки"));
@@ -582,6 +583,204 @@ await test("приветствие при входе в мир (playerJoin), е�
   advance(20);
   assert.equal(countMessages("Скрипт загружен"), 1, "приветствие по playerJoin отправлено");
   assert.ok(hasMessage("Версия аддона " + C.ADDON_VERSION));
+});
+
+await test("логика: счётчик спасений, строка lore, радиус волны и вектор отброса", () => {
+  assert.equal(L.incrementSaveCount(undefined), 1);
+  assert.equal(L.incrementSaveCount(0), 1);
+  assert.equal(L.incrementSaveCount(2), 3);
+  assert.equal(L.incrementSaveCount(-5), 1);
+  assert.equal(L.incrementSaveCount(NaN), 1);
+  assert.equal(L.incrementSaveCount("x"), 1);
+  assert.equal(L.formatSaveLore(0), "Спасений: 0");
+  assert.equal(L.formatSaveLore(3), "Спасений: 3");
+  assert.equal(L.formatSaveLore(undefined), "Спасений: 0");
+
+  assert.equal(L.isInWaveRadius({ x: 0, y: 64, z: 0 }, { x: 3, y: 64, z: 4 }, 5), true);
+  assert.equal(L.isInWaveRadius({ x: 0, y: 64, z: 0 }, { x: 5, y: 64, z: 0 }, 5), true);
+  assert.equal(L.isInWaveRadius({ x: 0, y: 64, z: 0 }, { x: 5.01, y: 64, z: 0 }, 5), false);
+  assert.equal(L.isInWaveRadius({ x: 0, y: 64, z: 0 }, { x: 0, y: 70, z: 0 }, 5), false);
+  assert.equal(L.isInWaveRadius({ x: 0, y: 64, z: 0 }, undefined, 5), false);
+
+  const kb = L.knockbackVector({ x: 0, y: 64, z: 0 }, { x: 3, y: 64, z: 4 }, 1.5);
+  assert.ok(Math.abs(kb.x - 0.9) < 1e-9, "отброс по X направлен наружу");
+  assert.ok(Math.abs(kb.z - 1.2) < 1e-9, "отброс по Z направлен наружу");
+  assert.ok(Math.abs(Math.hypot(kb.x, kb.z) - 1.5) < 1e-9, "длина отброса равна силе");
+  const same = L.knockbackVector({ x: 1, y: 64, z: 1 }, { x: 1, y: 64, z: 1 }, 2);
+  assert.deepEqual(same, { x: 2, z: 0 });
+});
+
+await test("счётчик спасений: число хранится на предмете, lore «Спасений: N» растёт после каждого срабатывания", () => {
+  resetWorld();
+  const p = addPlayer("counter", { x: 0, y: 64, z: 0 });
+  setMainhand(p, custom(1), 0);
+  p.health.currentValue = 2;
+
+  const first = triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  assert.equal(first.canceled, true);
+  advance(1);
+
+  let held = p.container.getItem(0);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
+  assert.equal(held.getDynamicProperty(C.SAVE_COUNT_PROPERTY), 1, "счётчик на предмете = 1");
+  assert.deepEqual(held.getLore(), ["Спасений: 1"], "lore показывает 1 спасение");
+
+  const second = triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  assert.equal(second.canceled, true);
+  advance(1);
+
+  held = p.container.getItem(0);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем всё ещё на месте");
+  assert.equal(held.getDynamicProperty(C.SAVE_COUNT_PROPERTY), 2, "счётчик на предмете = 2");
+  assert.deepEqual(held.getLore(), ["Спасений: 2"], "lore показывает 2 спасения");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+  assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
+});
+
+await test("счётчик спасений во второй руке и у каждого экземпляра свой", () => {
+  resetWorld();
+  const p = addPlayer("counter-off", { x: 0, y: 64, z: 0 });
+  setOffhand(p, custom(1));
+  p.container.setItem(5, custom(1));
+  p.health.currentValue = 2;
+
+  triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  advance(1);
+
+  const off = getOffhand(p);
+  assert.ok(off && off.typeId === C.CUSTOM_TOTEM_ID, "тотем во второй руке на месте");
+  assert.equal(off.getDynamicProperty(C.SAVE_COUNT_PROPERTY), 1, "счётчик второй руки = 1");
+  assert.deepEqual(off.getLore(), ["Спасений: 1"]);
+  const inventoryTotem = p.container.getItem(5);
+  assert.equal(inventoryTotem.getDynamicProperty(C.SAVE_COUNT_PROPERTY), undefined, "у другого экземпляра свой счётчик");
+  assert.deepEqual(inventoryTotem.getLore(), [], "у другого экземпляра своя lore");
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+});
+
+await test("счётчик спасений: запасное хранение в мире, если предмет не принимает свойство", () => {
+  resetWorld();
+  const p = addPlayer("counter-fallback", { x: 0, y: 64, z: 0 });
+  const item = custom(1);
+  item.failDynamicProperty = true;
+  setMainhand(p, item, 0);
+  p.health.currentValue = 2;
+
+  triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  advance(1);
+
+  const fbKey = C.SAVE_FALLBACK_PROPERTY_PREFIX + p.id;
+  assert.equal(state.worldProps.get(fbKey), 1, "запасной счётчик в мире = 1");
+  let held = p.container.getItem(0);
+  assert.ok(held && held.typeId === C.CUSTOM_TOTEM_ID && held.amount === 1, "тотем на месте");
+  assert.equal(held.getDynamicProperty(C.SAVE_COUNT_PROPERTY), undefined, "на предмете свойства нет");
+  assert.deepEqual(held.getLore(), ["Спасений: 1"], "lore всё равно обновлена");
+
+  triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  advance(1);
+  assert.equal(state.worldProps.get(fbKey), 2, "запасной счётчик в мире = 2");
+  held = p.container.getItem(0);
+  assert.deepEqual(held.getLore(), ["Спасений: 2"]);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+});
+
+await test("волна при спасении: урон 10 и отброс наружу в радиусе 5 блоков, владелец не задет, частицы и звук", () => {
+  resetWorld();
+  const p = addPlayer("wave-owner", { x: 0, y: 64, z: 0 });
+  setMainhand(p, custom(1), 0);
+  p.health.currentValue = 2;
+  const nearMob = addMob({ x: 3, y: 64, z: 0 });
+  const cornerMob = addMob({ x: 0, y: 64, z: -4 });
+  const farMob = addMob({ x: 6, y: 64, z: 0 });
+  const edgeMob = addMob({ x: 0, y: 64, z: 5 });
+  const nearPlayer = addPlayer("wave-other", { x: 0, y: 64, z: 2 });
+  const itemEntity = addMob({ x: 1, y: 64, z: 0 }, { typeId: "minecraft:item", hasHealth: false });
+
+  const result = triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  assert.equal(result.canceled, true, "смертельный удар по-прежнему отменён");
+  advance(1);
+
+  assert.equal(nearMob.damages.length, 1, "ближний моб получил урон");
+  assert.equal(nearMob.damages[0].amount, 10, "урон 10 единиц (5 сердец)");
+  assert.equal(nearMob.knockbacks.length, 1, "ближний моб отброшен");
+  const kb = nearMob.knockbacks[0];
+  assert.ok(Math.abs(kb.horizontalForce.x - C.WAVE_STRENGTH) < 1e-9, "отброс ближнего моба по X наружу");
+  assert.equal(kb.horizontalForce.z, 0);
+  assert.equal(kb.verticalStrength, C.WAVE_VERTICAL_STRENGTH);
+
+  assert.equal(cornerMob.damages.length, 1, "моб на расстоянии 4 в радиусе");
+  assert.ok(Math.abs(cornerMob.knockbacks[0].horizontalForce.z + C.WAVE_STRENGTH) < 1e-9, "отброс по -Z наружу");
+  assert.equal(edgeMob.damages.length, 1, "моб ровно на радиусе 5 задет");
+  assert.equal(edgeMob.knockbacks[0].horizontalForce.z, C.WAVE_STRENGTH);
+  assert.equal(farMob.damages.length, 0, "моб на расстоянии 6 не задет");
+  assert.equal(farMob.knockbacks.length, 0, "моб на расстоянии 6 не отброшен");
+
+  assert.equal(nearPlayer.damages.length, 1, "другой игрок в радиусе задет");
+  assert.equal(nearPlayer.damages[0].amount, 10);
+  assert.equal(nearPlayer.knockbacks.length, 1, "другой игрок отброшен");
+  assert.ok(Math.abs(nearPlayer.knockbacks[0].horizontalForce.z - C.WAVE_STRENGTH) < 1e-9, "отброс игрока по +Z наружу");
+  assert.equal(nearPlayer.knockbacks[0].horizontalForce.x, 0);
+  assert.equal(p.damages.length, 0, "владелец тотема не получает урон волны");
+  assert.equal(p.knockbacks.length, 0, "владелец тотема не отброшен");
+  assert.equal(p.health.currentValue, 1, "здоровье владельца 1");
+  assert.equal(itemEntity.damages.length, 0, "сущность без здоровья пропущена");
+
+  assert.equal(nearMob.damages.length + cornerMob.damages.length + edgeMob.damages.length, 3);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+  assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
+
+  const ring = state.particles.filter(
+    (particle) => particle.id === C.WAVE_PARTICLE && Math.abs(particle.location.y - 64.5) < 1e-6
+  );
+  assert.equal(ring.length, C.WAVE_PARTICLE_COUNT, "частицы волны по окружности");
+  for (const particle of ring) {
+    const distance = Math.hypot(particle.location.x, particle.location.z);
+    assert.ok(Math.abs(distance - C.WAVE_RADIUS) < 1e-6, "частица на окружности радиуса 5");
+  }
+  assert.ok(state.sounds.some((sound) => sound.id === C.WAVE_SOUND), "звук волны есть");
+  assert.ok(p.sounds.some((sound) => sound.id === C.TOTEM_SOUND), "звук тотема остался");
+});
+
+await test("волна: отброс через запасной импульс, если applyKnockback не поддерживается", () => {
+  resetWorld();
+  const p = addPlayer("wave-impulse", { x: 0, y: 64, z: 0 });
+  setMainhand(p, custom(1), 0);
+  p.health.currentValue = 2;
+  const mob = addMob({ x: 0, y: 64, z: 3 });
+  mob.knockbackError = new Error("knockback unsupported");
+
+  triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  advance(1);
+
+  assert.equal(mob.knockbacks.length, 0);
+  assert.equal(mob.impulses.length, 1, "применён запасной импульс");
+  assert.ok(Math.abs(mob.impulses[0].z - C.WAVE_STRENGTH) < 1e-9, "импульс направлен от игрока (наружу)");
+  assert.equal(mob.impulses[0].y, C.WAVE_VERTICAL_STRENGTH);
+  assert.equal(mob.damages.length, 1, "урон нанесён");
+  assert.equal(mob.damages[0].amount, 10);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+});
+
+await test("волна и счётчик при каждом спасении: две волны, счётчик 2, владелец цел", () => {
+  resetWorld();
+  const p = addPlayer("wave-twice", { x: 10, y: 64, z: 20 });
+  setMainhand(p, custom(1), 0);
+  p.health.currentValue = 2;
+  const mob = addMob({ x: 12, y: 64, z: 20 });
+
+  triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  advance(1);
+  triggerHurt(p, { damage: 5, cause: "entityAttack" });
+  advance(1);
+
+  assert.equal(mob.damages.length, 2, "волна сработала дважды");
+  assert.deepEqual(mob.damages.map((d) => d.amount), [10, 10]);
+  assert.equal(mob.knockbacks.length, 2);
+  const held = p.container.getItem(0);
+  assert.equal(held.getDynamicProperty(C.SAVE_COUNT_PROPERTY), 2);
+  assert.deepEqual(held.getLore(), ["Спасений: 2"]);
+  assert.equal(p.damages.length, 0);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+  assert.ok(!hasMessage("Ошибка"));
 });
 
 console.log("\nИтого: " + passed + " прошло, " + failed + " упало.");

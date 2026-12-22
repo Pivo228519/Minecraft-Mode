@@ -10,6 +10,7 @@ for (const f of [
   "InfiniteTotem_BP/manifest.json",
   "InfiniteTotem_RP/manifest.json",
   "InfiniteTotem_BP/items/infinite_totem.json",
+  "InfiniteTotem_BP/recipes/infinite_totem.json",
   "InfiniteTotem_RP/textures/item_texture.json",
   "InfiniteTotem_RP/texts/languages.json",
 ]) {
@@ -22,7 +23,7 @@ const bpv = bp.header.version.join(".");
 const rpv = rp.header.version.join(".");
 if (!bpv || bpv === "0.0.0") throw new Error("BP version is missing");
 if (bpv !== rpv) throw new Error("BP and RP versions must match: " + bpv + " vs " + rpv);
-if (bpv !== "1.5.0") throw new Error("Expected addon version 1.5.0, got " + bpv);
+if (bpv !== "1.6.0") throw new Error("Expected addon version 1.6.0, got " + bpv);
 for (const pack of [bp, rp]) {
   if (!Array.isArray(pack.header.min_engine_version) || pack.header.min_engine_version.length !== 3) {
     throw new Error("min_engine_version must be a 3-number array");
@@ -95,6 +96,49 @@ const key = "item." + id + "=";
 if (!en.includes(key) || !en.includes("Infinite Totem")) throw new Error("English item name is missing");
 if (!ru.includes(key) || !ru.includes("Бесконечный тотем")) throw new Error("Russian item name is missing");
 console.log("Item names OK: en_US = Infinite Totem, ru_RU = Бесконечный тотем");
+
+// Рецепт: бесформенный, 1 тотем бессмертия + 1 звезда Незера + 4 незеритовых слитка.
+const recipe = JSON.parse(fs.readFileSync("InfiniteTotem_BP/recipes/infinite_totem.json", "utf8"));
+if (String(recipe.format_version) !== "1.26.70") {
+  throw new Error("Recipe format_version must be 1.26.70, got " + recipe.format_version);
+}
+const shapeless = recipe["minecraft:recipe_shapeless"];
+if (!shapeless) throw new Error("Recipe must be minecraft:recipe_shapeless");
+if (!shapeless.description || shapeless.description.identifier !== "infinite_totem:infinite_totem") {
+  throw new Error("Recipe identifier must be infinite_totem:infinite_totem");
+}
+if (!Array.isArray(shapeless.tags) || !shapeless.tags.includes("crafting_table")) {
+  throw new Error("Recipe must have the crafting_table tag");
+}
+const ingredients = Array.isArray(shapeless.ingredients) ? shapeless.ingredients : [];
+const needed = {
+  "minecraft:totem_of_undying": 1,
+  "minecraft:nether_star": 1,
+  "minecraft:netherite_ingot": 4,
+};
+const counts = {};
+let totalItems = 0;
+for (const ing of ingredients) {
+  if (!ing || typeof ing.item !== "string") throw new Error("Each ingredient must have an item");
+  const count = typeof ing.count === "number" ? ing.count : 1;
+  if (!Number.isInteger(count) || count < 1) throw new Error("Bad ingredient count: " + count);
+  counts[ing.item] = (counts[ing.item] || 0) + count;
+  totalItems += count;
+}
+for (const [id, count] of Object.entries(needed)) {
+  if (counts[id] !== count) throw new Error("Recipe needs " + count + "x " + id + ", got " + (counts[id] || 0));
+}
+if (Object.keys(counts).length !== Object.keys(needed).length) {
+  throw new Error("Recipe has unexpected ingredients: " + Object.keys(counts).join(", "));
+}
+if (totalItems !== 6 || totalItems > 9) throw new Error("Recipe must use 6 items (fits 3x3 grid), got " + totalItems);
+if (!shapeless.unlock || !shapeless.unlock.some((u) => u && u.context === "AlwaysUnlocked")) {
+  throw new Error("Recipe must be unlocked in the recipe book (AlwaysUnlocked)");
+}
+if (!shapeless.result || shapeless.result.item !== "infinite_totem:infinite_totem" || (shapeless.result.count || 1) !== 1) {
+  throw new Error("Recipe result must be 1x infinite_totem:infinite_totem");
+}
+console.log("Recipe OK: shapeless, 1 totem_of_undying + 1 nether_star + 4 netherite_ingot -> 1 infinite_totem, AlwaysUnlocked (recipe book)");
 '
 
 # 4. Проверка синтаксиса скриптов

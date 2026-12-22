@@ -1,11 +1,11 @@
 // ============================================================================
-//  INFINITE TOTEM 1.5.0 — КОНФИГ
+//  INFINITE TOTEM 1.6.0 — КОНФИГ
 // ----------------------------------------------------------------------------
 //  Модуль: @minecraft/server 2.12.0 (стабильный API, без экспериментов).
 //  После правки пересобери InfiniteTotem.mcaddon: bash build.sh.
 // ============================================================================
 
-export const ADDON_VERSION = "1.5.0";
+export const ADDON_VERSION = "1.6.0";
 export const API_VERSION = "2.12.0";
 export const CHAT_PREFIX = "§d[Бесконечный тотем]§r ";
 
@@ -17,6 +17,26 @@ export const CUSTOM_TOTEM_ID = "infinite_totem:infinite_totem";
 // При здоровье 1 любой следующий удар считается смертельным и снова
 // отменяется: перезарядки нет.
 export const SAFE_HEALTH = 1;
+
+// Счётчик спасений: число хранится на самом предмете (динамическое свойство
+// предмета; предмет не стакается, поэтому свойство можно хранить). Строка
+// lore показывает число в подсказке предмета.
+export const SAVE_COUNT_PROPERTY = "infinite_totem:saves";
+export const SAVE_FALLBACK_PROPERTY_PREFIX = "infinite_totem:saves_player_";
+export const SAVE_LORE_PREFIX = "Спасений: ";
+
+// Волна при срабатывании тотема: все сущности (кроме владельца тотема) в
+// радиусе 5 блоков получают 10 единиц урона (5 сердец) и отбрасываются от
+// игрока наружу.
+export const WAVE_RADIUS = 5;
+export const WAVE_DAMAGE = 10;
+export const WAVE_STRENGTH = 1.5; // горизонтальная сила отброса (VectorXZ)
+export const WAVE_VERTICAL_STRENGTH = 0.5; // вертикальная сила отброса
+export const WAVE_SOUND = "random.explode";
+export const WAVE_SOUND_VOLUME = 0.8;
+export const WAVE_SOUND_PITCH = 1.4;
+export const WAVE_PARTICLE = "minecraft:totem_particle";
+export const WAVE_PARTICLE_COUNT = 24;
 
 // Эффекты тотема бессмертия в Bedrock (длительность в тиках, 20 тиков = 1 сек).
 export const REGENERATION_EFFECT = "regeneration";

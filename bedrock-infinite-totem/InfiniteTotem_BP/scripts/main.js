@@ -1,5 +1,5 @@
 // ============================================================================
-//  INFINITE TOTEM 1.5.0 — главный скрипт (Minecraft Bedrock Script API)
+//  INFINITE TOTEM 1.6.0 — главный скрипт (Minecraft Bedrock Script API)
 // ----------------------------------------------------------------------------
 //  Модуль: @minecraft/server 2.12.0 (стабильный, без Beta APIs и без
 //  экспериментальных настроек мира).
@@ -20,6 +20,13 @@
 //    afterEvents.entityHurt (если удар всё же прошёл и здоровье упало до 0)
 //    и контроль здоровья каждый тик, пока тотем в руке;
 //  • из пустоты игрок переносится на поверхность над своей колонной X/Z;
+//  • счётчик спасений хранится на самом предмете (динамическое свойство
+//    «infinite_totem:saves»); число показывается в описании предмета (lore)
+//    строкой «Спасений: N» и обновляется после каждого срабатывания;
+//  • при спасении от игрока расходится волна: все сущности (мобы и другие
+//    игроки, кроме владельца тотема) в радиусе 5 блоков получают 10 единиц
+//    урона и отбрасываются от игрока наружу; по окружности радиуса 5 блоков
+//    появляются частицы и звучит звук волны;
 //  • обычный тотем бессмертия (minecraft:totem_of_undying) скрипт не трогает:
 //    он срабатывает и расходуется как в ваниле;
 //  • чат и экран: при входе в мир — приветствие с версией и меткой
@@ -34,6 +41,10 @@ import {
   isFatalDamage,
   isBelowWorld,
   findSurfaceY,
+  incrementSaveCount,
+  formatSaveLore,
+  isInWaveRadius,
+  knockbackVector,
 } from "./logic.js";
 
 // Ошибки подписки на события (показываются в чат при входе в мир).
@@ -347,6 +358,245 @@ function playTotemFeedback(player) {
 }
 
 // ============================================================================
+//  Счётчик спасений на предмете
+// ============================================================================
+
+function fallbackSavePropertyId(player) {
+  const id = player && player.id ? String(player.id) : "unknown";
+  return C.SAVE_FALLBACK_PROPERTY_PREFIX + id;
+}
+
+function readFallbackSaveCount(player) {
+  try {
+    const value = world.getDynamicProperty(fallbackSavePropertyId(player));
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      return Math.floor(value);
+    }
+  } catch (e) {
+    // запасное хранилище недоступно
+  }
+  return undefined;
+}
+
+function writeFallbackSaveCount(player, count) {
+  try {
+    world.setDynamicProperty(fallbackSavePropertyId(player), count);
+    return true;
+  } catch (e) {
+    logConsole("Не удалось сохранить счётчик спасений в мире: " + errorText(e));
+    return false;
+  }
+}
+
+// Записывает изменённый предмет (со свойством счётчика и строкой lore) обратно
+// в тот слот, из которого он был взят.
+function writeStackBackToHand(player, held, stack) {
+  if (!held || !stack) return false;
+  if (held.hand === "main") {
+    if (typeof held.hotbarSlot === "number") {
+      const container = getContainer(player);
+      if (container) {
+        try {
+          container.setItem(held.hotbarSlot, stack);
+          return true;
+        } catch (e) {
+          logConsole("Не удалось записать тотем в слот: " + errorText(e));
+        }
+      }
+    }
+    return false;
+  }
+  if (held.hand === "off") {
+    const eq = getEquippable(player);
+    if (eq) {
+      try {
+        eq.setEquipment(EquipmentSlot.Offhand, stack);
+        return true;
+      } catch (e) {
+        logConsole("Не удалось записать тотем во вторую руку: " + errorText(e));
+      }
+    }
+  }
+  return false;
+}
+
+// Увеличивает счётчик спасений на 1, обновляет lore и кладёт предмет обратно
+// в руку. Основное хранилище — динамическое свойство предмета; если предмет
+// его не принимает, используется запасное свойство мира на игрока.
+function updateSaveCounter(player, held) {
+  const stack = held && held.stack;
+  if (!stack) return { count: undefined, storedOnItem: false };
+
+  let current = 0;
+  let hasItemValue = false;
+  try {
+    const value = stack.getDynamicProperty(C.SAVE_COUNT_PROPERTY);
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      current = Math.floor(value);
+      hasItemValue = true;
+    }
+  } catch (e) {
+    logConsole("Не удалось прочитать счётчик с предмета: " + errorText(e));
+  }
+  if (!hasItemValue) {
+    const fallback = readFallbackSaveCount(player);
+    if (typeof fallback === "number") current = fallback;
+  }
+
+  const next = incrementSaveCount(current);
+  let storedOnItem = true;
+  try {
+    stack.setDynamicProperty(C.SAVE_COUNT_PROPERTY, next);
+  } catch (e) {
+    storedOnItem = false;
+    logConsole(
+      "Предмет не принял счётчик, используется запасное хранилище: " + errorText(e)
+    );
+    writeFallbackSaveCount(player, next);
+  }
+
+  try {
+    stack.setLore([formatSaveLore(next)]);
+  } catch (e) {
+    reportError("обновление описания тотема", e, player);
+  }
+
+  if (!writeStackBackToHand(player, held, stack)) {
+    reportError(
+      "сохранение счётчика спасений",
+      new Error("не удалось записать тотем обратно в руку"),
+      player
+    );
+  }
+
+  return { count: next, storedOnItem };
+}
+
+// ============================================================================
+//  Волна при срабатывании тотема
+// ============================================================================
+
+// Цель волны — живая сущность (моб или игрок) кроме владельца тотема.
+// Предметы, стрелы и прочие сущности без здоровья пропускаются.
+function isWaveTarget(entity, owner) {
+  if (!entity || !owner) return false;
+  try {
+    if (entity.id === owner.id) return false;
+  } catch (e) {
+    return false;
+  }
+  if (!isEntityValid(entity)) return false;
+  try {
+    if (typeof entity.getComponent === "function") {
+      let health;
+      try {
+        health = entity.getComponent("minecraft:health");
+      } catch (e) {
+        return false;
+      }
+      if (!health) return false;
+    }
+  } catch (e) {
+    // проверка не удалась — считаем сущность целью
+  }
+  return true;
+}
+
+function applyWaveKnockback(entity, force, verticalStrength) {
+  try {
+    entity.applyKnockback({ x: force.x, z: force.z }, verticalStrength);
+    return true;
+  } catch (e) {
+    // запасной вариант — прямой импульс
+  }
+  try {
+    entity.applyImpulse({ x: force.x, y: verticalStrength, z: force.z });
+    return true;
+  } catch (e) {
+    logConsole("Волна тотема: отброс не удался: " + errorText(e));
+    return false;
+  }
+}
+
+function playWaveVisuals(player, origin) {
+  try {
+    const dimension = player.dimension;
+    if (dimension && typeof dimension.playSound === "function") {
+      dimension.playSound(C.WAVE_SOUND, origin, {
+        volume: C.WAVE_SOUND_VOLUME,
+        pitch: C.WAVE_SOUND_PITCH,
+      });
+    } else {
+      player.playSound(C.WAVE_SOUND, {
+        volume: C.WAVE_SOUND_VOLUME,
+        pitch: C.WAVE_SOUND_PITCH,
+      });
+    }
+  } catch (e) {
+    // звук недоступен — не критично
+  }
+  try {
+    const dimension = player.dimension;
+    if (!dimension || typeof dimension.spawnParticle !== "function") return;
+    for (let i = 0; i < C.WAVE_PARTICLE_COUNT; i++) {
+      const angle = (Math.PI * 2 * i) / C.WAVE_PARTICLE_COUNT;
+      try {
+        dimension.spawnParticle(C.WAVE_PARTICLE, {
+          x: origin.x + Math.cos(angle) * C.WAVE_RADIUS,
+          y: origin.y + 0.5,
+          z: origin.z + Math.sin(angle) * C.WAVE_RADIUS,
+        });
+      } catch (e) {
+        // частица вне загруженного чанка — пропускаем
+      }
+    }
+  } catch (e) {
+    // частицы недоступны — не критично
+  }
+}
+
+// Все сущности в радиусе 5 блоков (кроме владельца тотема) получают 10 единиц
+// урона и отбрасываются от игрока наружу явным импульсом.
+function runTotemWave(player, origin) {
+  const dimension = player.dimension;
+  if (!dimension || typeof dimension.getEntities !== "function") {
+    return { hit: 0 };
+  }
+  let entities = [];
+  try {
+    entities =
+      dimension.getEntities({ location: origin, maxDistance: C.WAVE_RADIUS }) || [];
+  } catch (e) {
+    reportError("волна тотема: поиск сущностей", e, player);
+    return { hit: 0 };
+  }
+  let hit = 0;
+  for (const entity of entities) {
+    try {
+      if (!isWaveTarget(entity, player)) continue;
+      const targetLocation = entity.location;
+      if (!isInWaveRadius(origin, targetLocation, C.WAVE_RADIUS)) continue;
+      const force = knockbackVector(origin, targetLocation, C.WAVE_STRENGTH);
+      applyWaveKnockback(entity, force, C.WAVE_VERTICAL_STRENGTH);
+      try {
+        entity.applyDamage(C.WAVE_DAMAGE, { cause: "entityAttack" });
+      } catch (e) {
+        logConsole(
+          "Волна тотема: урон не прошёл (" +
+            (entity.typeId || "?") +
+            "): " +
+            errorText(e)
+        );
+      }
+      hit++;
+    } catch (e) {
+      logConsole("Ошибка волны тотема: " + errorText(e));
+    }
+  }
+  return { hit };
+}
+
+// ============================================================================
 //  Спасение от смертельного удара, /kill и пустоты
 // ============================================================================
 
@@ -461,6 +711,18 @@ function activateTotem(player, info) {
     }
 
     playTotemFeedback(player);
+
+    // 4. Счётчик спасений на самом предмете и строка lore «Спасений: N».
+    const heldNow = findHeldTotem(player);
+    const saveInfo = heldNow
+      ? updateSaveCounter(player, heldNow)
+      : { count: undefined, storedOnItem: false };
+
+    // 5. Волна от игрока: урон и отброс сущностям в радиусе 5 блоков,
+    //    частицы по окружности радиуса 5 блоков и звук. Владельца не задевает.
+    const waveInfo = runTotemWave(player, player.location);
+    playWaveVisuals(player, player.location);
+
     logConsole(
       "Тотем сработал: " +
         describeCause(info.cause) +
@@ -474,6 +736,10 @@ function activateTotem(player, info) {
         describeHand(info.hand) +
         "), здоровье " +
         C.SAFE_HEALTH +
+        ", спасений " +
+        (typeof saveInfo.count === "number" ? saveInfo.count : "?") +
+        ", волна задела целей " +
+        waveInfo.hit +
         "." +
         teleportText
     );
@@ -495,7 +761,7 @@ function greetPlayer(player) {
     C.ADDON_VERSION +
     ", API @minecraft/server " +
     C.API_VERSION +
-    ". Бесконечный тотем не расходуется и срабатывает при каждом смертельном ударе без перезарядки. Тотем бессмертия расходуется как в ваниле.";
+    ". Бесконечный тотем не расходуется и срабатывает при каждом смертельном ударе без перезарядки. Число спасений видно в описании тотема. Волна бьёт сущностей в радиусе 5 блоков. Тотем бессмертия расходуется как в ваниле.";
   if (startupErrors.length > 0) {
     text += " §cОшибки запуска: " + startupErrors.join("; ");
   }

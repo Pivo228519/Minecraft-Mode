@@ -4,10 +4,15 @@ export const state = {
   tick: 0,
   messages: [],
   particles: [],
+  sounds: [],
   immediates: [],
   timeouts: [],
   intervals: [],
   nextTimerId: 1,
+  worldProps: new Map(),
+  players: [],
+  mobs: [],
+  nextMobId: 1,
   handlers: {
     entityHurtBefore: [],
     entityHurtAfter: [],
@@ -31,9 +36,39 @@ export class ItemStack {
   constructor(typeId, amount = 1) {
     this.typeId = typeId;
     this.amount = amount;
+    this.lore = [];
+    this.props = new Map();
+    this.failDynamicProperty = false;
   }
   clone() {
-    return new ItemStack(this.typeId, this.amount);
+    const copy = new ItemStack(this.typeId, this.amount);
+    copy.lore = this.lore.slice();
+    copy.props = new Map(this.props);
+    copy.failDynamicProperty = this.failDynamicProperty;
+    return copy;
+  }
+  getLore() {
+    return this.lore.slice();
+  }
+  setLore(lines) {
+    if (lines === undefined || lines === null || lines.length === 0) {
+      this.lore = [];
+      return;
+    }
+    this.lore = lines.map((line) => String(line));
+  }
+  getDynamicProperty(id) {
+    return this.props.get(id);
+  }
+  setDynamicProperty(id, value) {
+    if (this.failDynamicProperty) {
+      throw new Error("item does not support dynamic properties");
+    }
+    if (value === undefined || value === null) {
+      this.props.delete(id);
+      return;
+    }
+    this.props.set(id, value);
   }
 }
 
@@ -79,6 +114,22 @@ class Dimension {
   }
   spawnItem(stack, location) {
     this.spawnedItems.push({ stack, location: { ...location }, tick: state.tick });
+  }
+  playSound(id, location, options) {
+    state.sounds.push({ id, location: { ...location }, options: { ...(options || {}) }, tick: state.tick });
+  }
+  getEntities(options = {}) {
+    const origin = options.location;
+    const maxDistance = typeof options.maxDistance === "number" ? options.maxDistance : Infinity;
+    const all = [...state.players, ...state.mobs].filter((entity) => entity.dimension === this);
+    if (!origin) return all;
+    return all.filter((entity) => {
+      const loc = entity.location;
+      const dx = loc.x - origin.x;
+      const dy = loc.y - origin.y;
+      const dz = loc.z - origin.z;
+      return Math.sqrt(dx * dx + dy * dy + dz * dz) <= maxDistance;
+    });
   }
 }
 
@@ -131,7 +182,20 @@ function createPlayer(id, location = { x: 0, y: 64, z: 0 }, dimension = state.ov
     actionBars: [],
     teleports: [],
     sounds: [],
+    damages: [],
+    knockbacks: [],
+    impulses: [],
     velocityClears: 0,
+    applyDamage(amount, options) {
+      this.damages.push({ amount, cause: options && options.cause });
+      return true;
+    },
+    applyKnockback(horizontalForce, verticalStrength) {
+      this.knockbacks.push({ horizontalForce: { ...horizontalForce }, verticalStrength });
+    },
+    applyImpulse(vector) {
+      this.impulses.push({ ...vector });
+    },
     isValid() {
       return this.valid;
     },
@@ -197,6 +261,46 @@ export function setMainhand(player, stack, slot = 0) {
   player.container.setItem(slot, stack);
 }
 
+export function addMob(location = { x: 0, y: 64, z: 0 }, options = {}) {
+  const mob = {
+    id: "mob-" + state.nextMobId++,
+    typeId: options.typeId || "minecraft:zombie",
+    location: { ...location },
+    dimension: options.dimension || state.overworld,
+    valid: true,
+    damages: [],
+    knockbacks: [],
+    impulses: [],
+    knockbackError: null,
+    impulseError: null,
+    hasHealth: options.hasHealth !== false,
+    isValid() {
+      return this.valid;
+    },
+    getComponent(name) {
+      if (name === "minecraft:health") return this.hasHealth ? {} : undefined;
+      return undefined;
+    },
+    applyDamage(amount, damageOptions) {
+      this.damages.push({ amount, cause: damageOptions && damageOptions.cause });
+      return true;
+    },
+    applyKnockback(horizontalForce, verticalStrength) {
+      if (this.knockbackError) throw this.knockbackError;
+      this.knockbacks.push({
+        horizontalForce: { ...horizontalForce },
+        verticalStrength,
+      });
+    },
+    applyImpulse(vector) {
+      if (this.impulseError) throw this.impulseError;
+      this.impulses.push({ ...vector });
+    },
+  };
+  state.mobs.push(mob);
+  return mob;
+}
+
 export function setOffhand(player, stack) {
   const eq = player.getComponent("minecraft:equippable");
   eq.setEquipment(EquipmentSlot.Offhand, stack);
@@ -210,8 +314,12 @@ export function getOffhand(player) {
 export function resetWorld() {
   state.tick = 0;
   state.players = [];
+  state.mobs = [];
+  state.nextMobId = 1;
   state.messages = [];
   state.particles = [];
+  state.sounds = [];
+  state.worldProps = new Map();
   state.immediates = [];
   state.timeouts = [];
   // Интервалы, подписанные скриптом при загрузке, сохраняем и перезапускаем.
@@ -230,6 +338,16 @@ export function resetWorld() {
 export const world = {
   sendMessage(text) {
     state.messages.push({ text: String(text), target: "world", tick: state.tick });
+  },
+  getDynamicProperty(id) {
+    return state.worldProps.get(id);
+  },
+  setDynamicProperty(id, value) {
+    if (value === undefined || value === null) {
+      state.worldProps.delete(id);
+      return;
+    }
+    state.worldProps.set(id, value);
   },
   getAllPlayers() {
     return state.players.slice();

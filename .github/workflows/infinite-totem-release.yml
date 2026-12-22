@@ -16,16 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.5
+      - name: Create or upload InfiniteTotem.mcaddon to tag infinite-totem-1.6
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=infinite-totem-1.5
+          TAG=infinite-totem-1.6
           FILE=bedrock-infinite-totem/InfiniteTotem.mcaddon
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" "$FILE" \
-              --title "Infinite Totem 1.5.0 (Bedrock)" \
-              --notes "Infinite Totem 1.5.0 addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). The custom Infinite Totem (infinite_totem:infinite_totem) never runs out and saves the player from every fatal hit without a cooldown, even for hits every tick, plus /kill and the void with a teleport to the surface. The fatal check does not count absorption, so hits that pass through depleted absorption are canceled too. Extra protection: afterEvents.entityHurt and a per-tick health check while the totem is held. The vanilla Totem of Undying is consumed as usual. Nothing is shown in chat or above the hotbar on damage or totem activation; only the join greeting in chat and script errors remain. The item texture is an exact 16x16 copy of the vanilla Totem of Undying texture with the enchanted look from the minecraft:glint item component." \
+              --title "Infinite Totem 1.6.0 (Bedrock)" \
+              --notes "Infinite Totem 1.6.0 addon for Minecraft Bedrock 26.70/26.71 (stable @minecraft/server 2.12.0). Everything from 1.5.0 stays: the custom Infinite Totem (infinite_totem:infinite_totem) never runs out and saves the player from every fatal hit without a cooldown, even for hits every tick, plus /kill and the void with a teleport to the surface; the vanilla Totem of Undying is consumed as usual; no chat messages or actionbar text on damage or activation; the item texture is an exact 16x16 copy of the vanilla Totem of Undying texture with the enchanted look from minecraft:glint. New in 1.6.0: (1) save counter stored on the item itself (item dynamic property infinite_totem:saves) and shown in the item lore, for example 'Спасений: 3', updated after every activation; (2) shapeless crafting recipe: 1 Totem of Undying + 1 Nether Star + 4 Netherite Ingots = 1 Infinite Totem, always unlocked in the recipe book; (3) on each save a wave hits every mob and other player within 5 blocks of the owner for 10 damage and knocks them away from the owner, with a particle ring at radius 5 and a wave sound; the owner is never hit." \
               --repo "$GITHUB_REPOSITORY"
           else
             gh release upload "$TAG" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
