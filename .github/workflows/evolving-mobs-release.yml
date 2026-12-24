@@ -1,0 +1,33 @@
+name: Create or update Evolving Mobs release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/evolving-mobs-release.yml
+      - bedrock-evolving-mobs/EvolvingMobs.mcaddon
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create or upload EvolvingMobs.mcaddon to tag bedrock-evolving-mobs-1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=bedrock-evolving-mobs-1.0
+          FILE=bedrock-evolving-mobs/EvolvingMobs.mcaddon
+          NOTES="Evolving Mobs 1.0 addon for Minecraft Bedrock 26.70+ (stable @minecraft/server 2.12.0, no experiments). World evolution has 5 levels (0..4) stored in world dynamic properties and saved between reloads: +1 point per 20 seconds, +10 per night, +3 per hostile mob killed by a player; one chat message on level up. Each mob gets evolution rank 0..3, stored on the mob and shown in its name tag from rank 1. Zombies break wooden doors, trapdoors, gates, fences and planks in their way, step up onto blocks, and at rank 3 get speed I and place cobblestone under themselves to cross a wall or a ditch. Skeletons lead moving targets, keep 6 blocks of distance and shoot faster at rank 3. Creepers at rank 2+ approach faster, and an explosion chains to up to 3 nearby creepers with a delay (max depth 3). Spiders get speed, leap at the player, and at rank 3 place web next to the target. At world level 4 a night army of 4 different mobs spawns on one side of the player and walks at them together. The Evolution item (evolving_mobs:evolution) shows the world level and points in its lore, and commands work via /scriptevent evolving_mobs:status and /scriptevent evolving_mobs:set_level <0..4>."
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" "$FILE" \
+              --title "Evolving Mobs 1.0 (Bedrock)" \
+              --notes "$NOTES" \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh release upload "$TAG" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
+          fi

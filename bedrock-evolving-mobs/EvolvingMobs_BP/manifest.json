@@ -1,0 +1,41 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "pack.name",
+    "description": "pack.description",
+    "uuid": "16703322-210c-4cfc-902d-2d02eca76e13",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 70]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "16eefc6d-6334-4202-a2fa-f686377f6ef0",
+      "version": [1, 0, 0],
+      "description": "Evolving Mobs behaviour pack (data module, custom item evolving_mobs:evolution)"
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "entry": "scripts/main.js",
+      "uuid": "19788627-8420-47cc-88f9-7556eae32125",
+      "version": [1, 0, 0],
+      "description": "Evolving Mobs script: the world evolves through 5 levels stored in world dynamic properties; zombies break wooden blocks and step up, skeletons lead their shots and keep distance, creepers chain-explode and approach faster, spiders leap and place webs, and a night army forms at high evolution"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.12.0"
+    },
+    {
+      "uuid": "aca87644-d376-4ee1-bc7b-d1ea1ebdcfa3",
+      "version": [1, 0, 0]
+    }
+  ],
+  "metadata": {
+    "authors": ["Pivo228519"],
+    "license": "MIT",
+    "product_type": "addon"
+  }
+}

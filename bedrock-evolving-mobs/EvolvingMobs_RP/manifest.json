@@ -1,0 +1,23 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "pack.name",
+    "description": "pack.description",
+    "uuid": "aca87644-d376-4ee1-bc7b-d1ea1ebdcfa3",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 70]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "68cd2a32-9d4a-4019-9c62-e54ce129970c",
+      "version": [1, 0, 0],
+      "description": "Evolving Mobs resource pack (pack names, texts, Evolution item texture and icon)"
+    }
+  ],
+  "metadata": {
+    "authors": ["Pivo228519"],
+    "license": "MIT",
+    "product_type": "addon"
+  }
+}
