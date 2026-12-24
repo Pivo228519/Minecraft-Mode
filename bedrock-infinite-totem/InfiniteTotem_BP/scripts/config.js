@@ -37,6 +37,9 @@ export const WAVE_SOUND_VOLUME = 0.8;
 export const WAVE_SOUND_PITCH = 1.4;
 export const WAVE_PARTICLE = "minecraft:totem_particle";
 export const WAVE_PARTICLE_COUNT = 24;
+// Сколько тиков урон волны считается «волновым»: такой урон не запускает
+// новую волну, поэтому два игрока рядом не бьют друг друга бесконечно.
+export const WAVE_MARK_TICKS = 2;
 
 // Эффекты тотема бессмертия в Bedrock (длительность в тиках, 20 тиков = 1 сек).
 export const REGENERATION_EFFECT = "regeneration";

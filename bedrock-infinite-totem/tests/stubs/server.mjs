@@ -187,8 +187,17 @@ function createPlayer(id, location = { x: 0, y: 64, z: 0 }, dimension = state.ov
     impulses: [],
     velocityClears: 0,
     applyDamage(amount, options) {
-      this.damages.push({ amount, cause: options && options.cause });
-      return true;
+      this.damages.push({
+        amount,
+        cause: options && options.cause,
+        damagingEntity: options && options.damagingEntity,
+      });
+      const result = triggerHurt(this, {
+        damage: amount,
+        cause: options && options.cause,
+        damagingEntity: options && options.damagingEntity,
+      });
+      return !result.canceled;
     },
     applyKnockback(horizontalForce, verticalStrength) {
       this.knockbacks.push({ horizontalForce: { ...horizontalForce }, verticalStrength });
@@ -282,7 +291,11 @@ export function addMob(location = { x: 0, y: 64, z: 0 }, options = {}) {
       return undefined;
     },
     applyDamage(amount, damageOptions) {
-      this.damages.push({ amount, cause: damageOptions && damageOptions.cause });
+      this.damages.push({
+        amount,
+        cause: damageOptions && damageOptions.cause,
+        damagingEntity: damageOptions && damageOptions.damagingEntity,
+      });
       return true;
     },
     applyKnockback(horizontalForce, verticalStrength) {
@@ -488,10 +501,11 @@ export function triggerHeal(player, cause = "TotemOfUndying") {
 export function triggerHurt(player, options = {}) {
   const damage = options.damage;
   const cause = options.cause || "entityAttack";
+  const damageSource = { cause, damagingEntity: options.damagingEntity };
   const beforeEvent = {
     hurtEntity: player,
     damage,
-    damageSource: { cause },
+    damageSource,
     cancel: false,
   };
 
@@ -535,7 +549,7 @@ export function triggerHurt(player, options = {}) {
 
   if (!options.skipAfterEvent) {
     for (const fn of state.handlers.entityHurtAfter.slice()) {
-      fn({ hurtEntity: player, damage, damageSource: { cause } });
+      fn({ hurtEntity: player, damage, damageSource });
     }
   }
 

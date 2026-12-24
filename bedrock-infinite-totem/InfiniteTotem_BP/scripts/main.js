@@ -25,8 +25,10 @@
 //    строкой «Спасений: N» и обновляется после каждого срабатывания;
 //  • при спасении от игрока расходится волна: все сущности (мобы и другие
 //    игроки, кроме владельца тотема) в радиусе 5 блоков получают 10 единиц
-//    урона и отбрасываются от игрока наружу; по окружности радиуса 5 блоков
-//    появляются частицы и звучит звук волны;
+//    урона с владельцем тотема как источником и отбрасываются от игрока
+//    наружу; по окружности радиуса 5 блоков появляются частицы и звучит звук
+//    волны. Урон волны не запускает новую волну: если волна сработала по
+//    игроку с Бесконечным тотемом, его тотем спасает его, но новой волны нет;
 //  • обычный тотем бессмертия (minecraft:totem_of_undying) скрипт не трогает:
 //    он срабатывает и расходуется как в ваниле;
 //  • чат и экран: при входе в мир — приветствие с версией и меткой
@@ -64,6 +66,23 @@ logConsole("Скрипт загружается: версия " + C.ADDON_VERSIO
 // Это защита только от двойного запуска в одном тике, а не перезарядка:
 // отмена смертельного удара в beforeEvents работает всегда.
 const pendingActivation = new Map();
+
+// Тик, в котором сущность получила урон от волны тотема: { [entityId]: tick }.
+// Урон в этом окне не запускает новую волну, поэтому два игрока с тотемами
+// рядом не бьют друг друга бесконечно.
+const waveHitAt = new Map();
+
+function markWaveDamage(entity) {
+  if (!entity || !entity.id) return;
+  waveHitAt.set(entity.id, system.currentTick);
+}
+
+function isWaveDamage(entityId) {
+  const at = waveHitAt.get(entityId);
+  if (typeof at !== "number") return false;
+  const age = system.currentTick - at;
+  return age >= 0 && age <= C.WAVE_MARK_TICKS;
+}
 
 // Ограничение частоты записей в консоль о несмертельных ударах:
 // { [playerId]: tick }. В чат ничего не пишется.
@@ -578,9 +597,16 @@ function runTotemWave(player, origin) {
       if (!isInWaveRadius(origin, targetLocation, C.WAVE_RADIUS)) continue;
       const force = knockbackVector(origin, targetLocation, C.WAVE_STRENGTH);
       applyWaveKnockback(entity, force, C.WAVE_VERTICAL_STRENGTH);
+      markWaveDamage(entity);
       try {
-        entity.applyDamage(C.WAVE_DAMAGE, { cause: "entityAttack" });
+        // Владелец тотема передаётся источником урона: с причиной entityAttack
+        // игра без источника урон не применяет.
+        entity.applyDamage(C.WAVE_DAMAGE, {
+          cause: "entityAttack",
+          damagingEntity: player,
+        });
       } catch (e) {
+        if (entity && entity.id) waveHitAt.delete(entity.id);
         logConsole(
           "Волна тотема: урон не прошёл (" +
             (entity.typeId || "?") +
@@ -720,8 +746,15 @@ function activateTotem(player, info) {
 
     // 5. Волна от игрока: урон и отброс сущностям в радиусе 5 блоков,
     //    частицы по окружности радиуса 5 блоков и звук. Владельца не задевает.
-    const waveInfo = runTotemWave(player, player.location);
-    playWaveVisuals(player, player.location);
+    //    Если само спасение вызвано уроном волны, новая волна не запускается.
+    const fromWave = info.fromWave === true || isWaveDamage(player.id);
+    let waveInfo = { hit: 0 };
+    if (fromWave) {
+      waveHitAt.delete(player.id);
+    } else {
+      waveInfo = runTotemWave(player, player.location);
+      playWaveVisuals(player, player.location);
+    }
 
     logConsole(
       "Тотем сработал: " +
@@ -738,8 +771,7 @@ function activateTotem(player, info) {
         C.SAFE_HEALTH +
         ", спасений " +
         (typeof saveInfo.count === "number" ? saveInfo.count : "?") +
-        ", волна задела целей " +
-        waveInfo.hit +
+        (fromWave ? ", волна от волны не запущена" : ", волна задела целей " + waveInfo.hit) +
         "." +
         teleportText
     );
@@ -811,6 +843,7 @@ subscribeSafe("world.beforeEvents.entityHurt", () => {
         cause,
         damage,
         health,
+        fromWave: isWaveDamage(player.id),
         hand: held.hand,
         hotbarSlot: held.hotbarSlot,
         typeId: held.stack.typeId,
@@ -856,6 +889,7 @@ subscribeSafe("world.afterEvents.entityHurt", () => {
         cause: getDamageCause(event),
         damage: typeof damageValue === "number" ? damageValue : 0,
         health,
+        fromWave: isWaveDamage(player.id),
         hand: held.hand,
         hotbarSlot: held.hotbarSlot,
         typeId: held.stack.typeId,
@@ -897,6 +931,7 @@ function guardPlayersTick() {
         cause: "watchdog",
         damage: 0,
         health,
+        fromWave: isWaveDamage(player.id),
         hand: held.hand,
         hotbarSlot: held.hotbarSlot,
         typeId: held.stack.typeId,
@@ -973,5 +1008,6 @@ subscribeSafe("world.afterEvents.playerLeave", () => {
 function handledPlayerLeave(id) {
   pendingActivation.delete(id);
   nonFatalLogAt.delete(id);
+  waveHitAt.delete(id);
   greeted.delete(id);
 }

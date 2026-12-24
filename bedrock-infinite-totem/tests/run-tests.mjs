@@ -701,6 +701,7 @@ await test("волна при спасении: урон 10 и отброс на
 
   assert.equal(nearMob.damages.length, 1, "ближний моб получил урон");
   assert.equal(nearMob.damages[0].amount, 10, "урон 10 единиц (5 сердец)");
+  assert.equal(nearMob.damages[0].damagingEntity, p, "источник урона — владелец тотема");
   assert.equal(nearMob.knockbacks.length, 1, "ближний моб отброшен");
   const kb = nearMob.knockbacks[0];
   assert.ok(Math.abs(kb.horizontalForce.x - C.WAVE_STRENGTH) < 1e-9, "отброс ближнего моба по X наружу");
@@ -716,6 +717,8 @@ await test("волна при спасении: урон 10 и отброс на
 
   assert.equal(nearPlayer.damages.length, 1, "другой игрок в радиусе задет");
   assert.equal(nearPlayer.damages[0].amount, 10);
+  assert.equal(nearPlayer.damages[0].damagingEntity, p, "источник урона по игроку — владелец тотема");
+  assert.equal(nearPlayer.health.currentValue, 10, "урон волны прошёл другому игроку");
   assert.equal(nearPlayer.knockbacks.length, 1, "другой игрок отброшен");
   assert.ok(Math.abs(nearPlayer.knockbacks[0].horizontalForce.z - C.WAVE_STRENGTH) < 1e-9, "отброс игрока по +Z наружу");
   assert.equal(nearPlayer.knockbacks[0].horizontalForce.x, 0);
@@ -781,6 +784,42 @@ await test("волна и счётчик при каждом спасении: �
   assert.equal(p.damages.length, 0);
   assert.equal(state.messages.length, 0, "в чат ничего не пишется");
   assert.ok(!hasMessage("Ошибка"));
+});
+
+await test("урон волны не запускает новую волну: два игрока с тотемами рядом, счётчики растут один раз", () => {
+  resetWorld();
+  const a = addPlayer("loop-a", { x: 0, y: 64, z: 0 });
+  const b = addPlayer("loop-b", { x: 4, y: 64, z: 0 });
+  setMainhand(a, custom(1), 0);
+  setMainhand(b, custom(1), 0);
+  a.health.currentValue = 2;
+  b.health.currentValue = 1;
+  const mobNearB = addMob({ x: 9, y: 64, z: 0 });
+
+  const result = triggerHurt(a, { damage: 5, cause: "entityAttack" });
+  assert.equal(result.canceled, true, "смертельный удар по A отменён");
+  advance(1);
+  advance(20);
+
+  // A спасён и запустил волну; B задет волной, его тотем спас B, но новую
+  // волну это не запускает. Цикл остановлен.
+  assert.equal(a.health.currentValue, 1, "A жив");
+  assert.equal(b.health.currentValue, 1, "B спасён своим тотемом");
+  assert.equal(b.damages.length, 1, "B получил ровно один удар волны");
+  assert.equal(b.damages[0].amount, 10);
+  assert.equal(b.damages[0].damagingEntity, a, "источник урона — владелец тотема A");
+  assert.equal(a.damages.length, 0, "A не получил ответную волну");
+  assert.equal(mobNearB.damages.length, 0, "волна от B по мобу не пошла");
+
+  const heldA = a.container.getItem(0);
+  const heldB = b.container.getItem(0);
+  assert.ok(heldA && heldA.typeId === C.CUSTOM_TOTEM_ID, "тотем A на месте");
+  assert.ok(heldB && heldB.typeId === C.CUSTOM_TOTEM_ID, "тотем B на месте");
+  assert.equal(heldA.getDynamicProperty(C.SAVE_COUNT_PROPERTY), 1, "счётчик A = 1");
+  assert.equal(heldB.getDynamicProperty(C.SAVE_COUNT_PROPERTY), 1, "счётчик B = 1");
+  assert.deepEqual(heldB.getLore(), ["Спасений: 1"]);
+  assert.equal(state.messages.length, 0, "в чат ничего не пишется");
+  assert.ok(!hasMessage("Ошибка"), "не должно быть ошибок");
 });
 
 console.log("\nИтого: " + passed + " прошло, " + failed + " упало.");
